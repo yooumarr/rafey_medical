@@ -1,0 +1,5 @@
+Django==6.1.2
+whitenoise==6.12.0
+
+# Production database driver — install on the shop server and set DATABASE_URL.
+# psycopg[binary]>=3.2

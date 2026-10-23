@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Add stock · Rafey Medical{% endblock %}
+{% block breadcrumb %}Stock{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Add stock</h1>
+    <p class="page-sub">Record a purchase. Each batch keeps its own expiry and MRP.</p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'inventory:stock_list' %}">Back to stock</a>
+</div>
+
+{% if product %}
+  <div class="alert alert--success" style="margin-bottom:16px;">
+    Adding stock for <strong>{{ product.display_name }}</strong> ({{ product.manufacturer.name }}).
+  </div>
+{% endif %}
+
+<form method="post" style="max-width:820px;">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <div class="alert alert--error" style="margin-bottom:16px;">{{ form.non_field_errors }}</div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card__head"><span class="card__title">Purchase</span></div>
+    <div class="card__body">
+      <div class="form-grid">
+        <div class="span-2">
+          {% include "partials/field.html" with field=form.product %}
+        </div>
+        {% include "partials/field.html" with field=form.batch_no %}
+        {% include "partials/field.html" with field=form.expiry %}
+        {% include "partials/field.html" with field=form.quantity %}
+        {% include "partials/field.html" with field=form.unit %}
+        {% include "partials/field.html" with field=form.mrp %}
+        {% include "partials/field.html" with field=form.purchase_rate %}
+        <div class="span-2">
+          {% include "partials/field.html" with field=form.distributor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="inline-actions">
+    <button class="btn btn--primary" type="submit">Add stock</button>
+    <button class="btn btn--ghost" type="submit" name="save_and_new" value="1">Add and enter another</button>
+  </div>
+
+  <p class="small muted" style="margin-top:14px;">
+    Tip: to add stock for a specific item quickly, use <strong>+ Stock</strong> from the
+    <a href="{% url 'catalog:product_list' %}">Items</a> page.
+  </p>
+</form>
+{% endblock %}

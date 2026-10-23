@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}{{ invoice.number|default:"Bill" }} · Rafey Medical{% endblock %}
+{% block breadcrumb %}Bill {{ invoice.number|default:"" }}{% endblock %}
+
+{% block content %}
+<div class="print-bar no-print">
+  <div>
+    <a class="btn btn--ghost" href="{% url 'billing:new' %}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      New bill
+    </a>
+  </div>
+  <div class="inline-actions" style="margin:0;">
+    {% if invoice.status == "final" %}
+      <form method="post" action="{% url 'billing:reprint' invoice.pk %}">
+        {% csrf_token %}
+        <button class="btn btn--primary" type="submit">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>
+          Print bill
+        </button>
+      </form>
+    {% endif %}
+    <a class="btn btn--ghost" href="{% url 'billing:invoice_list' %}">History</a>
+  </div>
+</div>
+
+<article class="bill">
+  <header class="bill__top">
+    <div>
+      <div class="bill__shop">{{ shop.shop_name }}</div>
+      <div class="bill__shop-meta">
+        {% if shop.address %}{{ shop.address }}<br>{% endif %}
+        {% if shop.phone %}Phone: {{ shop.phone }}<br>{% endif %}
+        {% if shop.gstin %}GSTIN: {{ shop.gstin }}<br>{% endif %}
+        {% if shop.drug_licence %}Drug licence: {{ shop.drug_licence }}{% endif %}
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div class="bill__title">Invoice</div>
+      <div class="bill__number">{{ invoice.number|default:"—" }}</div>
+      <div class="small muted" style="margin-top:6px;">
+        {{ invoice.issued_at|date:"j M Y, g:i A" }}
+      </div>
+      {% if invoice.status == "void" %}
+        <span class="badge badge--danger" style="margin-top:6px;">VOID</span>
+      {% elif invoice.status == "draft" %}
+        <span class="badge badge--warn" style="margin-top:6px;">DRAFT</span>
+      {% endif %}
+    </div>
+  </header>
+
+  <dl class="bill__meta">
+    <div>
+      <dt>Billed to</dt>
+      <dd>
+        {{ invoice.customer_name }}
+        {% if invoice.customer_phone %}<br><span class="small muted">{{ invoice.customer_phone }}</span>{% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt>Billed by</dt>
+      <dd>
+        {{ invoice.created_by.get_full_name|default:invoice.created_by.username }}
+        {% if invoice.print_count > 1 %}
+          <br><span class="small muted">Copy {{ invoice.print_count }}</span>
+        {% endif %}
+      </dd>
+    </div>
+  </dl>
+
+  <table class="bill-table">
+    <thead>
+      <tr>
+        <th style="width:26px;">#</th>
+        <th>Item</th>
+        <th>Batch / Exp</th>
+        <th class="num">Qty</th>
+        <th class="num">Rate</th>
+        <th class="num">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in invoice.lines.all %}
+        <tr>
+          <td>{{ forloop.counter }}</td>
+          <td>
+            {{ line.product_name }}
+            {% if line.discount %}
+              <div class="small muted">Discount {{ line.discount|money }}</div>
+            {% endif %}
+          </td>
+          <td class="small">
+            {{ line.batch_no }}
+            {% if line.expiry_label %}<div class="muted">Exp {{ line.expiry_label }}</div>{% endif %}
+          </td>
+          <td class="num">
+            {% if line.shows_units %}
+              {{ line.units_sold }} {{ line.get_sold_unit_display|lower }}
+            {% else %}
+              {{ line.qty_pieces }} pcs
+            {% endif %}
+          </td>
+          <td class="num">{{ line.unit_price|money }}</td>
+          <td class="num">{{ line.amount|money }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="bill__totals">
+    <div class="bill__totals-inner">
+      <div class="bill__total-row">
+        <span>Subtotal</span>
+        <span>{{ invoice.subtotal|money }}</span>
+      </div>
+      {% if invoice.discount_total %}
+        <div class="bill__total-row">
+          <span>Discount</span>
+          <span>− {{ invoice.discount_total|money }}</span>
+        </div>
+      {% endif %}
+      <div class="bill__total-row bill__total-row--grand">
+        <span>Total</span>
+        <span>{{ invoice.total|money }}</span>
+      </div>
+      <div class="bill__total-row">
+        <span>Paid</span>
+        <span>{{ invoice.amount_paid|money }}</span>
+      </div>
+      {% if invoice.balance_due > 0 %}
+        <div class="bill__total-row" style="color:#b45309;font-weight:600;">
+          <span>Balance</span>
+          <span>{{ invoice.balance_due|money }}</span>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="bill__words">
+    <strong>Amount in words:</strong> {{ invoice.total|in_words }}
+  </div>
+
+  <footer class="bill__foot">
+    <div>
+      <div>{{ shop.footer_note }}</div>
+      <div style="margin-top:6px;">Goods once sold are not returnable without the bill.</div>
+    </div>
+    <div class="bill__sign">For {{ shop.shop_name }}</div>
+  </footer>
+</article>
+
+{% if invoice.status == "final" %}
+  <div class="card no-print" style="max-width:720px;margin:24px auto 0;">
+    <div class="card__head">
+      <span class="card__title">Void this bill</span>
+    </div>
+    <div class="card__body">
+      <p class="small muted" style="margin-bottom:12px;">
+        Voiding restores the stock and keeps the bill in history. The invoice number is never reused.
+      </p>
+      <form method="post" action="{% url 'billing:void' invoice.pk %}" class="inline-actions" style="margin:0;">
+        {% csrf_token %}
+        <input type="text" name="reason" placeholder="Reason (required)" required style="flex:1;min-width:220px;">
+        <button class="btn btn--danger" type="submit">Void bill</button>
+      </form>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if auto_print %}
+<script>
+  window.addEventListener("load", function () {
+    if (window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    window.print();
+  });
+</script>
+{% endif %}
+{% endblock %}

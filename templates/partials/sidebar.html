@@ -1,0 +1,61 @@
+{% with vn=request.resolver_match.view_name %}
+<div class="sidebar-scrim" x-show="nav" x-cloak @click="nav = false"></div>
+
+<aside class="sidebar" :class="{ 'is-open': nav }">
+  <nav>
+    <div class="sidebar__label">Counter</div>
+
+    <a class="nav-item {% if vn == 'billing:new' %}is-active{% endif %}" href="{% url 'billing:new' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l4 4v16H6z"/><path d="M14 2v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+      <span>New bill</span>
+    </a>
+
+    <a class="nav-item {% if vn == 'billing:invoice_list' or vn == 'billing:invoice_detail' %}is-active{% endif %}" href="{% url 'billing:invoice_list' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h16M4 19h10"/></svg>
+      <span>Bill history</span>
+    </a>
+
+    <div class="sidebar__label">Inventory</div>
+
+    <a class="nav-item {% if vn == 'catalog:product_list' or vn == 'catalog:product_create' or vn == 'catalog:product_edit' %}is-active{% endif %}" href="{% url 'catalog:product_list' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 12 4l9 4.5v7L12 20l-9-4.5z"/><path d="M3 8.5 12 13l9-4.5M12 13v7"/></svg>
+      <span>Items</span>
+    </a>
+
+    <a class="nav-item {% if vn == 'inventory:stock_list' or vn == 'inventory:stock_entry' %}is-active{% endif %}" href="{% url 'inventory:stock_list' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V9l8-5 8 5v11"/><path d="M4 20h16M9 20v-6h6v6"/></svg>
+      <span>Stock</span>
+    </a>
+
+    <div class="sidebar__label">Accounts</div>
+
+    <span class="nav-item nav-item--soon" aria-disabled="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="M4 10h16M8 15h4"/></svg>
+      <span>Debt ledger</span>
+      <span class="badge badge--muted" style="margin-left:auto;font-size:10px;">soon</span>
+    </span>
+
+    <span class="nav-item nav-item--soon" aria-disabled="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>
+      <span>Orders</span>
+      <span class="badge badge--muted" style="margin-left:auto;font-size:10px;">soon</span>
+    </span>
+
+    <span class="nav-item nav-item--soon" aria-disabled="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="M8 15v-4M12 15V8M16 15v-6"/></svg>
+      <span>Reports</span>
+      <span class="badge badge--muted" style="margin-left:auto;font-size:10px;">soon</span>
+    </span>
+  </nav>
+
+  {% if request.user.is_staff %}
+    <div class="sidebar__foot">
+      <a class="nav-item" href="{% url 'admin:index' %}" style="padding-left:0;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 5 8.9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <span>Admin</span>
+      </a>
+      <div style="margin-top:10px;">{{ shop.shop_name }} · v0.1</div>
+    </div>
+  {% endif %}
+</aside>
+{% endwith %}

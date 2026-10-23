@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}{% if product %}Edit item{% else %}Add item{% endif %} · Rafey Medical{% endblock %}
+{% block breadcrumb %}Items{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{% if product %}Edit item{% else %}Add item{% endif %}</h1>
+    <p class="page-sub">MRP here is the price on the pack. Stock is added separately.</p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'catalog:product_list' %}">Back to items</a>
+</div>
+
+<form method="post" style="max-width:820px;">
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="alert alert--error" style="margin-bottom:16px;">{{ form.non_field_errors }}</div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card__head"><span class="card__title">Medicine</span></div>
+    <div class="card__body">
+      <div class="form-grid">
+        <div class="field span-2">
+          <label for="{{ form.name.id_for_label }}">Name <span style="color:var(--danger);">*</span></label>
+          {{ form.name }}
+          {% for error in form.name.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+        {% include "partials/field.html" with field=form.company %}
+        {% include "partials/field.html" with field=form.form %}
+        {% include "partials/field.html" with field=form.strength %}
+        {% include "partials/field.html" with field=form.schedule %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px;">
+    <div class="card__head"><span class="card__title">Pack and pricing</span></div>
+    <div class="card__body">
+      <div class="form-grid form-grid--3">
+        {% include "partials/field.html" with field=form.pieces_per_strip %}
+        {% include "partials/field.html" with field=form.strips_per_pack %}
+        {% include "partials/field.html" with field=form.mrp %}
+        {% include "partials/field.html" with field=form.reorder_level %}
+      </div>
+      <div class="field" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
+        {{ form.is_active }}
+        <label for="{{ form.is_active.id_for_label }}" style="margin:0;">Active (show at the counter)</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="inline-actions">
+    <button class="btn btn--primary" type="submit" name="save" value="1">Save item</button>
+    {% if not product %}
+      <button class="btn btn--ghost" type="submit" name="save_and_new" value="1">Save and add another</button>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}

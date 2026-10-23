@@ -1,0 +1,201 @@
+"""The item master: medicines and the companies that make them.
+
+A ``Product`` describes *what* a medicine is (slow-changing). Stock, MRP and
+expiry live on :class:`inventory.models.Batch` because they differ per delivery.
+"""
+
+from __future__ import annotations
+
+import re
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.db import models
+from django.db.models import Q, Sum
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from core.models import TimeStampedModel
+
+TWO_PLACES = Decimal("0.01")
+
+
+class Manufacturer(TimeStampedModel):
+    name = models.CharField(max_length=120, unique=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ProductQuerySet(models.QuerySet):
+    def with_available(self, on=None):
+        """Annotate ``available`` (sellable pieces across non-expired batches)."""
+        if on is None:
+            on = timezone.localdate().replace(day=1)
+        return self.annotate(
+            available=Coalesce(
+                Sum(
+                    "batches__movements__qty_delta",
+                    filter=Q(batches__expiry_date__gte=on),
+                ),
+                0,
+            )
+        )
+
+
+class Product(TimeStampedModel):
+    class Form(models.TextChoices):
+        TABLET = "tablet", "Tablet"
+        CAPSULE = "capsule", "Capsule"
+        SYRUP = "syrup", "Syrup"
+        SUSPENSION = "suspension", "Suspension"
+        INJECTION = "injection", "Injection"
+        OINTMENT = "ointment", "Ointment"
+        CREAM = "cream", "Cream"
+        DROPS = "drops", "Drops"
+        POWDER = "powder", "Powder"
+        INHALER = "inhaler", "Inhaler"
+        OTHER = "other", "Other"
+
+    class Schedule(models.TextChoices):
+        NONE = "", "Not scheduled"
+        H = "H", "Schedule H"
+        H1 = "H1", "Schedule H1"
+        X = "X", "Schedule X"
+
+    code = models.CharField(
+        max_length=24,
+        unique=True,
+        blank=True,
+        help_text="Short internal code. Generated automatically if left blank.",
+    )
+    name = models.CharField(max_length=160)
+    manufacturer = models.ForeignKey(
+        Manufacturer, on_delete=models.PROTECT, related_name="products"
+    )
+    form = models.CharField(max_length=20, choices=Form.choices, default=Form.TABLET)
+    strength = models.CharField(
+        max_length=60, blank=True, help_text="e.g. 500 mg, 250 mg/5 ml"
+    )
+
+    # Selling units. Stock is always counted in pieces.
+    pieces_per_strip = models.PositiveIntegerField(
+        default=1, help_text="Tablets per strip. Use 1 for indivisible items."
+    )
+    strips_per_pack = models.PositiveIntegerField(
+        default=1, help_text="Strips per full pack/box."
+    )
+
+    mrp = models.DecimalField(
+        "default MRP (per pack)",
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+    reorder_level = models.PositiveIntegerField(
+        default=0, help_text="Order more when sellable stock falls to this many pieces."
+    )
+    schedule = models.CharField(
+        max_length=2, choices=Schedule.choices, blank=True, default=""
+    )
+    is_active = models.BooleanField(default=True)
+
+    objects = ProductQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["name", "strength"]
+        indexes = [models.Index(fields=["name"]), models.Index(fields=["code"])]
+
+    def __str__(self) -> str:
+        return self.display_name
+
+    # -- units -------------------------------------------------------------
+    @property
+    def pieces_per_pack(self) -> int:
+        return max(1, self.pieces_per_strip) * max(1, self.strips_per_pack)
+
+    @property
+    def display_name(self) -> str:
+        return f"{self.name} {self.strength}".strip()
+
+    @property
+    def pack_label(self) -> str:
+        if self.strips_per_pack <= 1 and self.pieces_per_strip <= 1:
+            return "Pack"
+        if self.strips_per_pack <= 1:
+            return f"Pack ({self.pieces_per_strip})"
+        return f"Pack ({self.strips_per_pack}×{self.pieces_per_strip})"
+
+    def price_for_unit(self, unit: str) -> Decimal:
+        """Selling price for one ``unit``, derived from the pack MRP."""
+        if unit == "pack":
+            value = self.mrp
+        elif unit == "strip":
+            value = self.mrp / Decimal(max(1, self.strips_per_pack))
+        elif unit == "piece":
+            value = self.mrp / Decimal(self.pieces_per_pack)
+        else:
+            raise ValueError(f"Unknown unit {unit!r}")
+        return Decimal(value).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+    def unit_options(self) -> list[dict]:
+        """Sellable units for this product, with per-unit price and piece count."""
+        options = [
+            {
+                "value": "pack",
+                "label": self.pack_label,
+                "pieces": self.pieces_per_pack,
+                "price": str(self.price_for_unit("pack")),
+            }
+        ]
+        if self.strips_per_pack > 1:
+            options.append(
+                {
+                    "value": "strip",
+                    "label": f"Strip ({self.pieces_per_strip})"
+                    if self.pieces_per_strip > 1
+                    else "Strip",
+                    "pieces": self.pieces_per_strip,
+                    "price": str(self.price_for_unit("strip")),
+                }
+            )
+        if self.pieces_per_strip > 1:
+            options.append(
+                {
+                    "value": "piece",
+                    "label": "Piece",
+                    "pieces": 1,
+                    "price": str(self.price_for_unit("piece")),
+                }
+            )
+        return options
+
+    def pieces_for(self, unit: str, units: int) -> int:
+        for option in self.unit_options():
+            if option["value"] == unit:
+                return option["pieces"] * units
+        raise ValueError(f"{unit!r} is not a sellable unit for {self.display_name}")
+
+    # -- codes -------------------------------------------------------------
+    def save(self, *args, **kwargs):
+        if not self.code:
+            self.code = self._generate_code()
+        if not self.mrp:
+            self.mrp = Decimal("0.00")
+        super().save(*args, **kwargs)
+
+    def _generate_code(self) -> str:
+        raw = re.sub(r"[^A-Za-z0-9]", "", f"{self.name}{self.strength}").upper()
+        base = raw[:12] or "ITEM"
+        candidate = base
+        suffix = 1
+        while (
+            Product.objects.filter(code=candidate)
+            .exclude(pk=self.pk)
+            .exists()
+        ):
+            suffix += 1
+            candidate = f"{base}{suffix}"
+        return candidate

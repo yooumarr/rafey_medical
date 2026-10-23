@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Bill history · Rafey Medical{% endblock %}
+{% block breadcrumb %}Bill history{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Bill history</h1>
+    <p class="page-sub">Every completed sale, with or without a printed copy.</p>
+  </div>
+  <a class="btn btn--primary" href="{% url 'billing:new' %}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    New bill
+  </a>
+</div>
+
+<div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+  <div class="stat">
+    <div class="stat__label">Today</div>
+    <div class="stat__value">{{ today_total|money }}</div>
+    <div class="stat__meta">{{ today|date:"j M Y" }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat__label">Shown below</div>
+    <div class="stat__value">{{ invoices|length }}</div>
+    <div class="stat__meta">Most recent first, up to 100</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card__head">
+    <span class="card__title">Bills</span>
+    <form method="get" class="inline-actions" style="margin:0;">
+      <input type="text" name="q" value="{{ query }}" placeholder="Bill no., customer, phone…" style="width:240px;">
+      <select name="status" style="width:140px;">
+        <option value="">All statuses</option>
+        <option value="final" {% if status == "final" %}selected{% endif %}>Finalised</option>
+        <option value="void" {% if status == "void" %}selected{% endif %}>Voided</option>
+      </select>
+      <button class="btn btn--ghost btn--sm" type="submit">Search</button>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Bill</th>
+          <th>When</th>
+          <th>Customer</th>
+          <th class="num">Items</th>
+          <th class="num">Total</th>
+          <th class="num">Balance</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for invoice in invoices %}
+          <tr>
+            <td class="nowrap">
+              <a href="{% url 'billing:invoice_detail' invoice.pk %}"><strong>{{ invoice.number|default:"—" }}</strong></a>
+            </td>
+            <td class="nowrap small">{{ invoice.issued_at|date:"j M Y, g:i A" }}</td>
+            <td>
+              {{ invoice.customer_name }}
+              {% if invoice.customer_phone %}<div class="small muted">{{ invoice.customer_phone }}</div>{% endif %}
+            </td>
+            <td class="num">{{ invoice.pieces }}</td>
+            <td class="num"><strong>{{ invoice.total|money }}</strong></td>
+            <td class="num">
+              {% if invoice.balance_due > 0 %}
+                <span style="color:var(--warn);">{{ invoice.balance_due|money }}</span>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if invoice.status == "final" %}
+                <span class="badge badge--ok">Finalised</span>
+              {% elif invoice.status == "void" %}
+                <span class="badge badge--danger">Voided</span>
+              {% else %}
+                <span class="badge badge--muted">Draft</span>
+              {% endif %}
+            </td>
+            <td class="num">
+              <a class="small" href="{% url 'billing:invoice_detail' invoice.pk %}">View</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="8">
+              <div class="empty">
+                <div class="empty__title">No bills yet</div>
+                <div>Complete your first sale from the counter.</div>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

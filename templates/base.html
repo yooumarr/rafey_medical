@@ -1,0 +1,57 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block head %}{% endblock %}
+  <script defer src="{% static 'vendor/alpine.min.js' %}"></script>
+</head>
+<body x-data="{ nav: false }">
+  <div class="app">
+    {% include "partials/sidebar.html" %}
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar__left">
+          <button class="icon-btn mobile-only" type="button" @click="nav = true" aria-label="Open menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <span class="page-crumb">{% block breadcrumb %}{% endblock %}</span>
+        </div>
+
+        <div class="topbar__brand" aria-label="Rafey Medical">Rafey <span>Medical</span></div>
+
+        <div class="topbar__right">
+          <span class="desktop-only">{% now "D, j M Y" %}</span>
+          {% if request.user.is_authenticated %}
+            <span class="user-chip">
+              <span class="avatar">{{ request.user.get_short_name|default:request.user.username|slice:":1"|upper }}</span>
+              <span class="desktop-only">{{ request.user.get_short_name|default:request.user.username }}</span>
+            </span>
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button class="link-btn" type="submit">Sign out</button>
+            </form>
+          {% endif %}
+        </div>
+      </header>
+
+      <main class="content">
+        {% if messages %}
+          <div class="alerts">
+            {% for message in messages %}
+              <div class="alert alert--{% if message.tags == 'error' %}error{% elif message.tags == 'warning' %}warning{% elif message.tags == 'success' %}success{% else %}info{% endif %}">
+                {{ message }}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}New bill · Rafey Medical{% endblock %}
+{% block breadcrumb %}Counter{% endblock %}
+{% block head %}<script src="{% static 'js/billing.js' %}"></script>{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">New bill</h1>
+    <p class="page-sub">Scan a barcode or type a name. Stock is deducted when you complete the sale.</p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'billing:invoice_list' %}">Bill history</a>
+</div>
+
+<div class="counter" x-data="billingCounter" x-cloak>
+  <section class="counter__main">
+    <div class="search">
+      <span class="search__icon">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </span>
+      <input
+        class="field-input search__input"
+        type="text"
+        x-ref="search"
+        x-model="query"
+        @input.debounce.180ms="runSearch()"
+        @focus="if (query) runSearch()"
+        @keydown.enter.prevent="addFirst()"
+        @keydown.down.prevent="move(1)"
+        @keydown.up.prevent="move(-1)"
+        @keydown.escape="open = false"
+        placeholder="Scan barcode or search medicine…"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Search medicine">
+      <span class="search__hint desktop-only">Enter to add</span>
+
+      <ul class="search-results" x-show="open" @click.outside="open = false" x-cloak>
+        <template x-for="(product, index) in results" :key="product.id">
+          <li class="search-result"
+              :class="{ 'is-active': index === cursor }"
+              @click="add(product)"
+              @mouseenter="cursor = index">
+            <div>
+              <div class="search-result__name" x-text="product.display_name"></div>
+              <div class="search-result__meta">
+                <span x-text="product.company"></span>
+                <span> · </span>
+                <span x-text="product.form"></span>
+                <span> · </span>
+                <span x-text="product.code"></span>
+              </div>
+            </div>
+            <div class="search-result__price" x-text="money(product.mrp)"></div>
+            <div class="search-result__stock"
+                 :class="{ 'is-out': product.available <= 0 }"
+                 x-text="product.available > 0 ? product.available + ' pcs' : 'No stock'"></div>
+          </li>
+        </template>
+      </ul>
+    </div>
+
+    <div class="cart">
+      <div class="cart__head">
+        <span>Item</span>
+        <span>Unit</span>
+        <span class="num" style="text-align:right;">Qty</span>
+        <span class="num" style="text-align:right;">Rate</span>
+        <span class="num" style="text-align:right;">Amount</span>
+        <span></span>
+      </div>
+
+      <template x-if="items.length === 0">
+        <div class="cart-empty">
+          <div class="cart-empty__title">No items yet</div>
+          <div>Search above or scan a barcode to start the bill.</div>
+        </div>
+      </template>
+
+      <template x-for="(line, index) in items" :key="line.product.id + '-' + line.unit">
+        <div class="cart__row">
+          <div class="cart__name-cell">
+            <div class="cart__name" x-text="line.product.display_name"></div>
+            <div class="cart__sub">
+              <span x-text="line.product.company"></span>
+              <span> · </span>
+              <span x-text="line.product.code"></span>
+              <template x-if="overStock(line)">
+                <span class="badge badge--danger" style="margin-left:6px;">over stock</span>
+              </template>
+            </div>
+          </div>
+
+          <select class="cart__unit" x-model="line.unit" @change="onUnitChange(line)" aria-label="Unit">
+            <template x-for="option in line.product.units" :key="option.value">
+              <option :value="option.value" x-text="option.label"></option>
+            </template>
+          </select>
+
+          <input class="cart__qty" type="number" min="1" step="1" x-model.number="line.qty" aria-label="Quantity">
+
+          <input class="cart__price" type="number" min="0" step="0.01" x-model="line.price" aria-label="Rate">
+
+          <div class="cart__amount" x-text="money(lineAmount(line))"></div>
+
+          <button class="cart__remove" type="button" @click="remove(index)" aria-label="Remove item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <aside class="summary">
+    <div class="summary-card">
+      <div class="summary-row">
+        <span>Items</span>
+        <strong x-text="items.length"></strong>
+      </div>
+      <div class="summary-row">
+        <span>Subtotal</span>
+        <strong x-text="money(subtotal())"></strong>
+      </div>
+      <div class="summary-row" x-show="discountTotal() > 0">
+        <span>Discount</span>
+        <strong x-text="'− ' + money(discountTotal())"></strong>
+      </div>
+
+      <div class="summary-total">
+        <span class="summary-total__label">Total</span>
+        <span class="summary-total__value" x-text="money(total())"></span>
+      </div>
+
+      <div class="field" style="margin-bottom:12px;">
+        <label for="paid">Amount received</label>
+        <input id="paid" type="number" min="0" step="0.01" x-model="paid"
+               @input="paidEdited = true" :placeholder="money(total())">
+        <span class="field__help">Leave blank for the full amount.</span>
+      </div>
+
+      <div class="summary-row" x-show="balance() > 0" style="color:var(--warn);">
+        <span>Balance (udhaar)</span>
+        <strong x-text="money(balance())"></strong>
+      </div>
+
+      <div class="summary-error" x-show="error" x-text="error" x-cloak></div>
+
+      <div class="summary-actions">
+        <button class="btn btn--primary btn--lg btn--block" type="button"
+                @click="submit(true)" :disabled="saving || !items.length">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>
+          <span x-text="saving ? 'Saving…' : 'Complete & print'"></span>
+        </button>
+        <button class="btn btn--ghost btn--block" type="button"
+                @click="submit(false)" :disabled="saving || !items.length">
+          Complete without print
+        </button>
+      </div>
+
+      <p class="small muted" style="margin-top:12px;text-align:center;">
+        Every sale is recorded, whether or not a copy is printed.
+      </p>
+    </div>
+
+    <div class="summary-card">
+      <button class="details-toggle" type="button" @click="showCustomer = !showCustomer">
+        <span>Customer details (optional)</span>
+        <span x-text="showCustomer ? '−' : '+'"></span>
+      </button>
+
+      <div x-show="showCustomer" x-cloak style="margin-top:14px;">
+        <div class="field">
+          <label for="customer_name">Name</label>
+          <input id="customer_name" type="text" x-model="customerName" placeholder="Walk-in">
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="customer_phone">Phone</label>
+          <input id="customer_phone" type="tel" x-model="customerPhone" placeholder="For the debt ledger">
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

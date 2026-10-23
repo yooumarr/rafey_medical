@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Items · Rafey Medical{% endblock %}
+{% block breadcrumb %}Items{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Items</h1>
+    <p class="page-sub">The medicine master: name, company, pack size and MRP.</p>
+  </div>
+  <a class="btn btn--primary" href="{% url 'catalog:product_create' %}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    Add item
+  </a>
+</div>
+
+<div class="card">
+  <div class="card__head">
+    <span class="card__title">{{ total }} item{{ total|pluralize }}</span>
+    <form method="get" class="inline-actions" style="margin:0;">
+      <input type="text" name="q" value="{{ query }}" placeholder="Name, code, company…" style="width:260px;">
+      <button class="btn btn--ghost btn--sm" type="submit">Search</button>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Code</th>
+          <th>Company</th>
+          <th>Pack</th>
+          <th class="num">MRP</th>
+          <th class="num">In stock</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in products %}
+          <tr>
+            <td>
+              <strong>{{ product.display_name }}</strong>
+              <div class="small muted">{{ product.get_form_display }}{% if product.schedule %} · Schedule {{ product.schedule }}{% endif %}</div>
+            </td>
+            <td class="small nowrap">{{ product.code }}</td>
+            <td class="small">{{ product.manufacturer.name }}</td>
+            <td class="small nowrap">{{ product.pack_label }}</td>
+            <td class="num">{{ product.mrp|money }}</td>
+            <td class="num">
+              <span class="badge {% if product.available == 0 %}badge--danger{% elif product.available <= product.reorder_level %}badge--warn{% else %}badge--ok{% endif %}">
+                {{ product.available }} pcs
+              </span>
+            </td>
+            <td class="num nowrap">
+              <a class="small" href="{% url 'catalog:product_edit' product.pk %}">Edit</a>
+              <span class="muted"> · </span>
+              <a class="small" href="{% url 'inventory:stock_entry' %}?product={{ product.pk }}">+ Stock</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="7">
+              <div class="empty">
+                <div class="empty__title">No items found</div>
+                <div>Add your first medicine, or clear the search.</div>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

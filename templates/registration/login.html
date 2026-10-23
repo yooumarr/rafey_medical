@@ -1,0 +1,44 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Rafey Medical</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <div class="auth">
+    <div class="auth__card">
+      <div class="auth__brand">
+        <div class="auth__mark">RM</div>
+        <h1>Rafey Medical</h1>
+        <p>Sign in to open the counter</p>
+      </div>
+
+      {% if form.errors %}
+        <div class="alert alert--error" style="margin-bottom:16px;">
+          Username or password is incorrect. Please try again.
+        </div>
+      {% endif %}
+
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="field">
+          <label for="id_username">Username</label>
+          <input type="text" name="username" id="id_username" autocomplete="username" autofocus required>
+        </div>
+        <div class="field">
+          <label for="id_password">Password</label>
+          <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+        </div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn btn--primary btn--block btn--lg" type="submit" style="margin-top:8px;">Sign in</button>
+      </form>
+
+      <p class="small muted" style="text-align:center;margin-top:18px;">
+        Ask the owner if you need an account.
+      </p>
+    </div>
+  </div>
+</body>
+</html>

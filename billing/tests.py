@@ -1,0 +1,172 @@
+"""Tests for the billing rules that must never break."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from catalog.models import Manufacturer, Product
+from inventory.models import StockMovement
+from inventory.services import add_stock
+
+from .models import Invoice
+from .services import BillingError, create_invoice, record_print, void_invoice
+
+
+class BillingTestCase(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("owner", password="x")
+        self.manufacturer = Manufacturer.objects.create(name="Cipla")
+        self.product = Product.objects.create(
+            name="Amoxicillin",
+            strength="500 mg",
+            manufacturer=self.manufacturer,
+            form=Product.Form.CAPSULE,
+            pieces_per_strip=10,
+            strips_per_pack=10,
+            mrp=Decimal("100.00"),
+        )
+
+    def receive(self, batch_no="B1", expiry=date(2027, 8, 1), packs=10):
+        return add_stock(
+            product=self.product,
+            batch_no=batch_no,
+            expiry_date=expiry,
+            qty_pieces=self.product.pieces_per_pack * packs,
+            mrp=self.product.mrp,
+        )
+
+    def sell(self, units=2, unit="strip", **kwargs):
+        return create_invoice(
+            items=[
+                {
+                    "product_id": self.product.pk,
+                    "sold_unit": unit,
+                    "units_sold": units,
+                    "discount": kwargs.pop("discount", 0),
+                }
+            ],
+            user=self.user,
+            **kwargs,
+        )
+
+    def test_sale_deducts_stock_and_totals(self):
+        batch = self.receive(packs=10)  # 1000 pieces
+        invoice = self.sell(units=2, unit="strip")
+
+        line = invoice.lines.get()
+        self.assertEqual(line.qty_pieces, 20)
+        self.assertEqual(line.unit_price, Decimal("10.00"))
+        self.assertEqual(invoice.total, Decimal("20.00"))
+        self.assertEqual(batch.on_hand, 980)
+        self.assertEqual(invoice.status, Invoice.Status.FINAL)
+        self.assertEqual(invoice.number, f"INV-{invoice.fy}-0001")
+
+        movement = StockMovement.objects.get(reason=StockMovement.Reason.SALE)
+        self.assertEqual(movement.qty_delta, -20)
+        self.assertEqual(movement.reference, invoice.number)
+
+    def test_piece_price_is_derived_from_pack_mrp(self):
+        self.receive()
+        invoice = self.sell(units=3, unit="piece")
+        line = invoice.lines.get()
+        self.assertEqual(line.unit_price, Decimal("1.00"))
+        self.assertEqual(invoice.total, Decimal("3.00"))
+
+    def test_insufficient_stock_rolls_everything_back(self):
+        self.receive(packs=1)  # 100 pieces
+        with self.assertRaises(BillingError):
+            self.sell(units=11, unit="strip")  # 110 pieces
+        self.assertEqual(Invoice.objects.count(), 0)
+        self.assertFalse(
+            StockMovement.objects.filter(reason=StockMovement.Reason.SALE).exists()
+        )
+
+    def test_fefo_splits_across_batches(self):
+        early = add_stock(
+            product=self.product,
+            batch_no="EARLY",
+            expiry_date=date(2026, 11, 1),
+            qty_pieces=50,
+            mrp=self.product.mrp,
+        )
+        late = self.receive(batch_no="LATE", expiry=date(2027, 6, 1), packs=10)
+
+        invoice = self.sell(units=8, unit="strip")  # 80 pieces
+
+        self.assertEqual(invoice.lines.count(), 2)
+        self.assertEqual(early.on_hand, 0)
+        self.assertEqual(late.on_hand, 970)
+        self.assertEqual(
+            [line.batch.batch_no for line in invoice.lines.order_by("id")],
+            ["EARLY", "LATE"],
+        )
+        # The two lines must add up to exactly 8 strips at 10.00 each.
+        self.assertEqual(invoice.total, Decimal("80.00"))
+
+    def test_discount_reduces_total(self):
+        self.receive()
+        invoice = self.sell(units=2, discount="5.00")
+        self.assertEqual(invoice.discount_total, Decimal("5.00"))
+        self.assertEqual(invoice.total, Decimal("15.00"))
+
+    def test_amount_paid_defaults_to_total(self):
+        self.receive()
+        invoice = self.sell(units=1)
+        self.assertEqual(invoice.amount_paid, invoice.total)
+        self.assertEqual(invoice.balance_due, Decimal("0.00"))
+
+    def test_partial_payment_records_balance(self):
+        self.receive()
+        invoice = self.sell(units=2, amount_paid="15.00")
+        self.assertEqual(invoice.balance_due, Decimal("5.00"))
+
+    def test_reprint_does_not_deduct_stock_again(self):
+        batch = self.receive()
+        invoice = self.sell(units=1, printed=True)
+        self.assertEqual(invoice.print_count, 1)
+        stock_after_sale = batch.on_hand
+
+        record_print(invoice)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.print_count, 2)
+        self.assertEqual(batch.on_hand, stock_after_sale)
+
+    def test_void_restores_stock(self):
+        batch = self.receive()
+        invoice = self.sell(units=2)
+        self.assertEqual(batch.on_hand, 980)
+
+        void_invoice(invoice, user=self.user, reason="Customer returned")
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, Invoice.Status.VOID)
+        self.assertEqual(batch.on_hand, 1000)
+
+    def test_numbers_are_sequential(self):
+        self.receive()
+        first = self.sell(units=1)
+        second = self.sell(units=1)
+        self.assertTrue(first.number.endswith("0001"))
+        self.assertTrue(second.number.endswith("0002"))
+        self.assertNotEqual(first.number, second.number)
+
+    def test_expired_batch_cannot_be_sold(self):
+        add_stock(
+            product=self.product,
+            batch_no="OLD",
+            expiry_date=date(2020, 1, 1),
+            qty_pieces=100,
+            mrp=self.product.mrp,
+        )
+        with self.assertRaises(BillingError):
+            self.sell(units=1, unit="strip")
+
+    def test_stock_movement_is_immutable(self):
+        self.receive()
+        movement = StockMovement.objects.first()
+        movement.qty_delta = 5
+        with self.assertRaises(RuntimeError):
+            movement.save()

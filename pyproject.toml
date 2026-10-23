@@ -1,0 +1,13 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = ["migrations", ".venv", "staticfiles", "node_modules"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+ignore = [
+    "B008",  # Django calls functions (e.g. timezone.localdate) in field defaults
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["billing", "catalog", "config", "core", "inventory"]

@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Rafey Medical{% endblock %}
+{% block breadcrumb %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Good day{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}</h1>
+    <p class="page-sub">{{ today|date:"l, j F Y" }}</p>
+  </div>
+  <a class="btn btn--primary" href="{% url 'billing:new' %}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    New bill
+  </a>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <div class="stat__label">Today's sales</div>
+    <div class="stat__value">{{ today_total|money }}</div>
+    <div class="stat__meta">{{ today_count }} bill{{ today_count|pluralize }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat__label">This month</div>
+    <div class="stat__value">{{ month_total|money }}</div>
+    <div class="stat__meta">{{ month_count }} bill{{ month_count|pluralize }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat__label">Low stock items</div>
+    <div class="stat__value">{{ low_stock|length }}</div>
+    <div class="stat__meta">At or below reorder level</div>
+  </div>
+</div>
+
+<div class="grid-two">
+  <div class="card">
+    <div class="card__head">
+      <span class="card__title">Needs reordering</span>
+      <a class="small" href="{% url 'catalog:product_list' %}">All items</a>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Item</th><th class="num">Stock</th><th class="num">Reorder at</th></tr>
+        </thead>
+        <tbody>
+          {% for product in low_stock %}
+            <tr>
+              <td>
+                {{ product.display_name }}
+                <div class="small muted">{{ product.manufacturer.name }}</div>
+              </td>
+              <td class="num">
+                <span class="badge {% if product.available == 0 %}badge--danger{% else %}badge--warn{% endif %}">
+                  {{ product.available }} pcs
+                </span>
+              </td>
+              <td class="num muted">{{ product.reorder_level }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3"><div class="empty"><div class="empty__title">Stock levels look fine</div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card__head">
+      <span class="card__title">Expiring soon</span>
+      <a class="small" href="{% url 'inventory:stock_list' %}?tab=expiring">Stock</a>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Item</th><th>Batch</th><th class="num">Exp</th><th class="num">Stock</th></tr>
+        </thead>
+        <tbody>
+          {% for batch in expiring %}
+            <tr>
+              <td>{{ batch.product.display_name }}</td>
+              <td class="small muted">{{ batch.batch_no }}</td>
+              <td class="num">
+                <span class="badge {% if batch.is_expired %}badge--danger{% else %}badge--warn{% endif %}">
+                  {{ batch.expiry_label }}
+                </span>
+              </td>
+              <td class="num">{{ batch.stock }} pcs</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4"><div class="empty"><div class="empty__title">Nothing expiring in the next 90 days</div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:20px;">
+  <div class="card__head">
+    <span class="card__title">Recent bills</span>
+    <a class="small" href="{% url 'billing:invoice_list' %}">View all</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Bill</th><th>When</th><th>Customer</th><th class="num">Total</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for invoice in recent %}
+          <tr>
+            <td><a href="{% url 'billing:invoice_detail' invoice.pk %}">{{ invoice.number }}</a></td>
+            <td class="small muted">{{ invoice.issued_at|date:"j M, g:i A" }}</td>
+            <td>{{ invoice.customer_name }}</td>
+            <td class="num">{{ invoice.total|money }}</td>
+            <td class="num"><a class="small" href="{% url 'billing:invoice_detail' invoice.pk %}">View</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5"><div class="empty"><div class="empty__title">No sales yet</div><div>Open the counter to create the first bill.</div></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
