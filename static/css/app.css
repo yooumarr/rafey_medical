@@ -193,6 +193,18 @@ a:hover {
   letter-spacing: -0.01em;
   color: var(--ink);
   white-space: nowrap;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.topbar__brand:hover {
+  text-decoration: none;
+  opacity: 0.78;
+}
+
+.topbar__brand:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 4px;
 }
 
 .topbar__brand span {

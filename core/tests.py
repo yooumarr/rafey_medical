@@ -43,6 +43,10 @@ class PageTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login/", response["Location"])
 
+    def test_header_brand_links_home(self):
+        response = self.client.get("/billing/")
+        self.assertContains(response, 'class="topbar__brand" href="/"')
+
 
 class FilterTests(TestCase):
     def test_indian_money_format(self):
