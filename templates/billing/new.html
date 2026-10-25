@@ -105,7 +105,7 @@
         </div>
       </template>
 
-      <template x-for="(line, index) in items" :key="line.product.id + '-' + line.unit">
+      <template x-for="(line, index) in items" :key="line.uid">
         <div class="cart__row">
           <div class="cart__name-cell">
             <div class="cart__name" x-text="line.product.display_name"></div>

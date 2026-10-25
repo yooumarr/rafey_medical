@@ -7,6 +7,7 @@ document.addEventListener("alpine:init", () => {
     open: false,
     cursor: 0,
     items: [],
+    nextUid: 1,
     customerName: "",
     customerPhone: "",
     customerAddress: "",
@@ -94,6 +95,7 @@ document.addEventListener("alpine:init", () => {
         existing.qty += 1;
       } else {
         this.items.push({
+          uid: this.nextUid++,
           product: product,
           unit: unit.value,
           qty: 1,
@@ -117,10 +119,16 @@ document.addEventListener("alpine:init", () => {
       return line.product.units.find((option) => option.value === line.unit);
     },
 
-    onUnitChange(line, unit) {
-      if (unit) line.unit = unit;
-      const option = this.unitOption(line);
-      if (option) line.price = Number(option.price);
+    onUnitChange(line, value) {
+      const units = line.product.units || [];
+      // Fall back to the label in case a browser reports the text instead of
+      // the option value.
+      const option =
+        units.find((candidate) => candidate.value === value) ||
+        units.find((candidate) => candidate.label === value);
+      if (!option) return;
+      line.unit = option.value;
+      line.price = Number(option.price);
     },
 
     pieces(line) {
