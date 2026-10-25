@@ -170,3 +170,12 @@ class BillingTestCase(TestCase):
         movement.qty_delta = 5
         with self.assertRaises(RuntimeError):
             movement.save()
+
+    def test_bill_footer_shows_shop_disclaimer(self):
+        self.receive()
+        invoice = self.sell(units=1)
+        self.client.force_login(self.user)
+        response = self.client.get(f"/billing/{invoice.pk}/")
+        self.assertContains(response, "including all taxes paid at actual")
+        self.assertContains(response, "consult your doctor before using medicine")
+        self.assertNotContains(response, "Goods once sold")

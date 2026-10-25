@@ -26,8 +26,13 @@ class ShopSettings(models.Model):
     phone = models.CharField(max_length=40, blank=True)
     gstin = models.CharField("GSTIN", max_length=20, blank=True)
     drug_licence = models.CharField("Drug licence no.", max_length=60, blank=True)
-    footer_note = models.CharField(
-        max_length=200, default="Thank you. Get well soon."
+    footer_note = models.TextField(
+        default=(
+            "Our prices are including all taxes paid at actual\n"
+            "Please do consult your doctor before using medicine."
+        ),
+        blank=True,
+        help_text="Printed at the bottom of every bill. One line per row.",
     )
     updated_at = models.DateTimeField(auto_now=True)
 

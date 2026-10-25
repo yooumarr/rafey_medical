@@ -144,8 +144,7 @@
 
   <footer class="bill__foot">
     <div>
-      <div>{{ shop.footer_note }}</div>
-      <div style="margin-top:6px;">Goods once sold are not returnable without the bill.</div>
+      {% if shop.footer_note %}{{ shop.footer_note|linebreaksbr }}{% endif %}
     </div>
     <div class="bill__sign">For {{ shop.shop_name }}</div>
   </footer>
