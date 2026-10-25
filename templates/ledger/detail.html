@@ -37,132 +37,88 @@
   <div class="stat">
     <div class="stat__label">Charged</div>
     <div class="stat__value">{{ total_debit|money }}</div>
-    <div class="stat__meta">Bills and old balances</div>
+    <div class="stat__meta">Total billed to this account</div>
   </div>
   <div class="stat">
-    <div class="stat__label">Received</div>
-    <div class="stat__value">{{ total_credit|money }}</div>
-    <div class="stat__meta">Payments and write-offs</div>
+    <div class="stat__label">Advance received</div>
+    <div class="stat__value">{{ customer.advance_paid|money }}</div>
+    <div class="stat__meta">
+      Paid in advance for future purchases ·
+      <a href="{% url 'ledger:advance_edit' customer.pk %}">Edit</a>
+    </div>
   </div>
 </div>
 
-<div class="ledger-layout">
-  <div class="card">
-    <div class="card__head">
-      <span class="card__title">Account history</span>
-      <span class="small muted">{{ rows|length }} entr{{ rows|length|pluralize:"y,ies" }}</span>
-    </div>
-
-    <div class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Particulars</th>
-            <th class="num">Debit</th>
-            <th class="num">Credit</th>
-            <th class="num">Balance</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in rows %}
-            <tr>
-              <td class="small nowrap">{{ row.entry.entry_date|date:"j M Y" }}</td>
-              <td>
-                {{ row.entry.description|default:row.entry.get_kind_display }}
-                <div class="small muted">
-                  {{ row.entry.get_kind_display }}
-                  {% if row.entry.reference %} · {{ row.entry.reference }}{% endif %}
-                  {% if row.entry.invoice_id %}
-                    · <a href="{% url 'billing:invoice_detail' row.entry.invoice_id %}">{{ row.entry.invoice.number }}</a>
-                  {% endif %}
-                  {% if row.entry.created_by %} · by {{ row.entry.created_by.get_short_name|default:row.entry.created_by.username }}{% endif %}
-                  {% if row.entry.edited_at %} · <span style="color:var(--warn);">edited {{ row.entry.edited_at|date:"j M Y" }}</span>{% endif %}
-                </div>
-              </td>
-              <td class="num">{% if row.entry.debit %}{{ row.entry.debit|money }}{% else %}<span class="muted">—</span>{% endif %}</td>
-              <td class="num">{% if row.entry.credit %}{{ row.entry.credit|money }}{% else %}<span class="muted">—</span>{% endif %}</td>
-              <td class="num"><strong>{{ row.balance|money }}</strong></td>
-              <td class="num">
-                {% if row.entry.is_manual %}
-                  <a class="small" href="{% url 'ledger:entry_edit' customer.pk row.entry.pk %}">Edit</a>
-                {% endif %}
-              </td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="6">
-                <div class="empty">
-                  <div class="empty__title">No entries yet</div>
-                  <div>Record a payment or add an old balance using the form.</div>
-                </div>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-        {% if rows %}
-          <tfoot>
-            <tr>
-              <th colspan="2">Totals</th>
-              <th class="num">{{ total_debit|money }}</th>
-              <th class="num">{{ total_credit|money }}</th>
-              <th class="num">{{ closing|money }}</th>
-              <th></th>
-            </tr>
-          </tfoot>
-        {% endif %}
-      </table>
-    </div>
+<div class="card">
+  <div class="card__head">
+    <span class="card__title">Account history</span>
+    <span class="small muted">{{ rows|length }} entr{{ rows|length|pluralize:"y,ies" }}</span>
   </div>
 
-  <div>
-    <div class="card">
-      <div class="card__head"><span class="card__title">Record a payment</span></div>
-      <div class="card__body">
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="payment">
-
-          {% if payment_form.non_field_errors %}
-            <div class="alert alert--error" style="margin-bottom:12px;">{{ payment_form.non_field_errors }}</div>
-          {% endif %}
-
-          {% include "partials/field.html" with field=payment_form.amount %}
-          {% include "partials/field.html" with field=payment_form.paid_on %}
-          {% include "partials/field.html" with field=payment_form.note %}
-
-          <button class="btn btn--primary" type="submit" style="width:100%;">Save payment</button>
-        </form>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:18px;">
-      <div class="card__head"><span class="card__title">Old balance / correction</span></div>
-      <div class="card__body">
-        <p class="small muted" style="margin-bottom:12px;">
-          Use this for debts carried over from the notebook, or to write off an amount.
-        </p>
-        <details {% if adjustment_form.errors %}open{% endif %}>
-          <summary class="details-toggle">Add an adjustment</summary>
-          <form method="post" style="margin-top:14px;">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="adjustment">
-
-            {% if adjustment_form.non_field_errors %}
-              <div class="alert alert--error" style="margin-bottom:12px;">{{ adjustment_form.non_field_errors }}</div>
-            {% endif %}
-
-            {% include "partials/field.html" with field=adjustment_form.direction %}
-            {% include "partials/field.html" with field=adjustment_form.amount %}
-            {% include "partials/field.html" with field=adjustment_form.entry_date %}
-            {% include "partials/field.html" with field=adjustment_form.note %}
-
-            <button class="btn btn--ghost" type="submit" style="width:100%;">Save adjustment</button>
-          </form>
-        </details>
-      </div>
-    </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Particulars</th>
+          <th class="num">Debit</th>
+          <th class="num">Balance</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td class="small nowrap">{{ row.entry.entry_date|date:"j M Y" }}</td>
+            <td>
+              {{ row.entry.description|default:row.entry.get_kind_display }}
+              <div class="small muted">
+                {{ row.entry.get_kind_display }}
+                {% if row.entry.reference %} · {{ row.entry.reference }}{% endif %}
+                {% if row.entry.invoice_id %}
+                  · <a href="{% url 'billing:invoice_detail' row.entry.invoice_id %}">{{ row.entry.invoice.number }}</a>
+                {% endif %}
+                {% if row.entry.created_by %} · by {{ row.entry.created_by.get_short_name|default:row.entry.created_by.username }}{% endif %}
+                {% if row.entry.edited_at %} · <span style="color:var(--warn);">edited {{ row.entry.edited_at|date:"j M Y" }}</span>{% endif %}
+              </div>
+            </td>
+            <td class="num">
+              {% if row.entry.debit %}
+                {{ row.entry.debit|money }}
+              {% elif row.entry.credit %}
+                <span class="muted">−{{ row.entry.credit|money }}</span>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+            </td>
+            <td class="num"><strong>{{ row.balance|money }}</strong></td>
+            <td class="num">
+              {% if row.entry.is_manual %}
+                <a class="small" href="{% url 'ledger:entry_edit' customer.pk row.entry.pk %}">Edit</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5">
+              <div class="empty">
+                <div class="empty__title">No entries yet</div>
+                <div>A bill with an unpaid balance appears here automatically.</div>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+      {% if rows %}
+        <tfoot>
+          <tr>
+            <th colspan="3">Balance</th>
+            <th class="num">{{ closing|money }}</th>
+            <th></th>
+          </tr>
+        </tfoot>
+      {% endif %}
+    </table>
   </div>
 </div>
 {% endblock %}

@@ -103,7 +103,9 @@ def reverse_bill(invoice, *, user=None) -> LedgerEntry | None:
 
 
 # ---------------------------------------------------------------------------
-# Payments and corrections
+# Legacy payments and opening balances
+# The ledger screen no longer records these (only unpaid bills add debt), but
+# rows created before that change still need to be readable and editable.
 # ---------------------------------------------------------------------------
 @transaction.atomic
 def record_payment(

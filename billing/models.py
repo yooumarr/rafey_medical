@@ -29,6 +29,13 @@ class Customer(TimeStampedModel):
         db_index=True,
         help_text="Added to the debt ledger from the ledger page.",
     )
+    # Money the customer has already paid towards future purchases.
+    advance_paid = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        help_text="Advance held by the shop for this customer.",
+    )
 
     class Meta:
         ordering = ["name"]

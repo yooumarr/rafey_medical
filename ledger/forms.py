@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from django import forms
-from django.utils import timezone
 
 from billing.models import Customer
 
@@ -30,60 +29,10 @@ class CustomerForm(forms.ModelForm):
         return name
 
 
-class PaymentForm(forms.Form):
-    amount = forms.DecimalField(
-        label="Amount received",
-        max_digits=12,
-        decimal_places=2,
-        min_value=0.01,
-        widget=forms.NumberInput(
-            attrs={"step": "0.01", "min": "0.01", "placeholder": "0.00", "autofocus": True}
-        ),
-    )
-    paid_on = forms.DateField(
-        label="Date",
-        required=False,
-        widget=forms.DateInput(attrs={"type": "date"}),
-    )
-    note = forms.CharField(
-        label="Note",
-        required=False,
-        max_length=200,
-        widget=forms.TextInput(attrs={"placeholder": "Cash, UPI, against which bill…"}),
-    )
-
-    def clean_paid_on(self):
-        return self.cleaned_data.get("paid_on") or timezone.localdate()
-
-
 DIRECTION_CHOICES = [
-    ("debit", "They owe more (old balance)"),
-    ("credit", "They paid earlier / write-off"),
+    ("debit", "They owe more"),
+    ("credit", "They paid / write-off"),
 ]
-
-
-class AdjustmentForm(forms.Form):
-    direction = forms.ChoiceField(label="Entry", choices=DIRECTION_CHOICES)
-    amount = forms.DecimalField(
-        label="Amount",
-        max_digits=12,
-        decimal_places=2,
-        min_value=0.01,
-        widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.01", "placeholder": "0.00"}),
-    )
-    entry_date = forms.DateField(
-        label="Date",
-        required=False,
-        widget=forms.DateInput(attrs={"type": "date"}),
-    )
-    note = forms.CharField(
-        label="Reason",
-        max_length=200,
-        widget=forms.TextInput(attrs={"placeholder": "Opening balance from old notebook"}),
-    )
-
-    def clean_entry_date(self):
-        return self.cleaned_data.get("entry_date") or timezone.localdate()
 
 
 class EntryEditForm(forms.Form):
@@ -116,3 +65,19 @@ class EntryEditForm(forms.Form):
             # A payment is always money received; the side is not a choice.
             self.fields.pop("direction")
         self.fields["description"].required = is_adjustment
+
+
+class AdvanceForm(forms.Form):
+    amount = forms.DecimalField(
+        label="Advance received",
+        max_digits=12,
+        decimal_places=2,
+        min_value=0,
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "min": "0", "placeholder": "0.00", "autofocus": True}
+        ),
+        help_text=(
+            "Money the customer has already paid towards future purchases. "
+            "Set it to 0 when nothing is left."
+        ),
+    )

@@ -284,51 +284,47 @@ class LedgerTestCase(TestCase):
             [row.pk for row in response.context["history"]], [customer.pk]
         )
 
-    def test_payment_form_records_a_receipt(self):
+    def test_advance_can_be_set_and_edited(self):
         invoice = self.sell(units=2)
+        customer = invoice.customer
         self.client.force_login(self.user)
 
         response = self.client.post(
-            f"/ledger/{invoice.customer.pk}/",
-            {"action": "payment", "amount": "75.00", "paid_on": "", "note": "UPI"},
+            f"/ledger/{customer.pk}/advance/", {"amount": "500.00"}
         )
 
         self.assertEqual(response.status_code, 302)
-        entry = LedgerEntry.objects.get(kind=LedgerEntry.Kind.PAYMENT)
-        self.assertEqual(entry.credit, Decimal("75.00"))
-        self.assertEqual(entry.description, "UPI")
-        self.assertEqual(balance_for(invoice.customer), Decimal("125.00"))
+        customer.refresh_from_db()
+        self.assertEqual(customer.advance_paid, Decimal("500.00"))
+        # The advance is separate from what the unpaid bills say they owe.
+        self.assertEqual(balance_for(customer), Decimal("200.00"))
 
-    def test_adjustment_form_records_an_old_balance(self):
-        customer = Customer.objects.create(name="Old Customer")
+        page = self.client.get(f"/ledger/{customer.pk}/")
+        self.assertContains(page, "Advance received")
+        self.assertContains(page, "500.00")
+
+    def test_advance_cannot_be_negative(self):
+        customer = Customer.objects.create(name="Advance Person", ledger_account=True)
         self.client.force_login(self.user)
 
         response = self.client.post(
-            f"/ledger/{customer.pk}/",
-            {
-                "action": "adjustment",
-                "direction": "debit",
-                "amount": "300.00",
-                "entry_date": "",
-                "note": "Notebook balance",
-            },
-        )
-
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(balance_for(customer), Decimal("300.00"))
-
-    def test_bad_payment_keeps_the_form_open(self):
-        invoice = self.sell(units=2)
-        self.client.force_login(self.user)
-
-        response = self.client.post(
-            f"/ledger/{invoice.customer.pk}/",
-            {"action": "payment", "amount": "0", "paid_on": "", "note": ""},
+            f"/ledger/{customer.pk}/advance/", {"amount": "-5.00"}
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(LedgerEntry.objects.filter(kind=LedgerEntry.Kind.PAYMENT).exists())
-        self.assertTrue(response.context["payment_form"].errors)
+        self.assertIn("amount", response.context["form"].errors)
+        customer.refresh_from_db()
+        self.assertEqual(customer.advance_paid, Decimal("0.00"))
+
+    def test_account_page_has_no_payment_forms_or_credit_column(self):
+        invoice = self.sell(units=1)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{invoice.customer.pk}/")
+
+        self.assertNotContains(response, "Record a payment")
+        self.assertNotContains(response, "Old balance")
+        self.assertNotContains(response, "Credit")
 
     def test_add_customer_opens_their_account(self):
         self.client.force_login(self.user)

@@ -33,14 +33,15 @@ Debt ledger (phase 2):
   **Add customer**, each row has an **Open** button) beside the history of accounts that
   still owe money. The search box filters both tables.
 * **Automatic** — completing a bill with a balance posts one debit (the unpaid amount)
-  to that customer's account. Fully paid bills write nothing.
-* **Payments** — record cash/UPI against a customer; each payment gets a receipt number
-  (`RCPT-2026-27-0001`) and reduces the balance.
-* **Old notebooks** — add an opening balance or write off an amount, with a reason.
-* **Statement** — printable A4 statement with every bill, payment and a running balance.
+  to that customer's account. Fully paid bills write nothing. That is how a debt gets
+  recorded; there is no separate payment screen.
+* **Advance received** — some customers pay before buying and then keep taking medicines.
+  Their account shows the amount still held by the shop, with an **Edit** button to set
+  it or reduce it as the advance is used.
+* **Statement** — printable A4 statement with every bill and a running balance.
 * **Voiding a bill** adds a reversing credit on the account, so the debt disappears with
   the stock reversal; the original debit stays in history.
-* **Corrections** — a payment or old-balance entry can be edited or deleted if it was
+* **Corrections** — an older manual entry can still be edited or deleted if it was
   typed wrong. Every change is kept in an audit trail (who, when, old and new value).
   Bill lines are locked: void the bill instead.
 * Balances are never stored: `SUM(debit) - SUM(credit)` per customer.
@@ -100,7 +101,7 @@ to start clean.
 58 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
-ledger (unpaid bills posting, void reversal, receipts, running balance, append-only).
+ledger (unpaid bills posting, void reversal, advances, running balance, append-only).
 
 ## Layout
 
@@ -110,7 +111,7 @@ core/          shop settings, number series, dashboard, template filters
 catalog/       Manufacturer, Product (the item master)
 inventory/     Batch, StockMovement, stock services
 billing/       Customer, Invoice, InvoiceLine, billing services
-ledger/        LedgerEntry (append-only debt book), payments, statements
+ledger/        LedgerEntry (append-only debt book), advances, statements
 templates/     base layout (left nav + centred brand), pages
 static/        hand-written CSS, Alpine.js (vendored), counter JS
 docs/          architecture and data-model decisions
@@ -154,8 +155,8 @@ before running two counters at once.
 
 * Money is `Decimal` (`NUMERIC(12,2)`); quantities are integer **pieces**.
 * Stock rows are append-only. Ledger bill lines are written by billing and never edited;
-  manual ledger entries (payments, adjustments) can be corrected, and every change is
-  recorded in an audit trail.
+  older manual ledger entries can be corrected, and every change is recorded in an audit
+  trail. The advance paid is a single editable figure on the customer.
 * Never delete an invoice; void it.
 * Product names/batch numbers/MRP are snapshotted onto invoice lines so old bills
   never change when the catalogue does.

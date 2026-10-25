@@ -14,14 +14,12 @@ from django.views.decorators.http import require_POST
 from billing.models import Customer
 from core.aggregates import ZERO_MONEY
 
-from .forms import AdjustmentForm, CustomerForm, EntryEditForm, PaymentForm
+from .forms import AdvanceForm, CustomerForm, EntryEditForm
 from .models import LedgerEntry
 from .services import (
     LedgerError,
     balance_for,
     delete_entry,
-    record_adjustment,
-    record_payment,
     statement_rows,
     update_entry,
 )
@@ -105,10 +103,7 @@ def customer_create(request):
         customer = form.save(commit=False)
         customer.ledger_account = True
         customer.save()
-        messages.success(
-            request,
-            f"{customer.name} added. Record their old balance or first payment below.",
-        )
+        messages.success(request, f"{customer.name} added to the ledger.")
         return redirect("ledger:detail", pk=customer.pk)
     return render(request, "ledger/customer_form.html", {"form": form})
 
@@ -116,58 +111,7 @@ def customer_create(request):
 @login_required
 def ledger_detail(request, pk: int):
     customer = get_object_or_404(Customer, pk=pk)
-    # Two forms share field names (amount/note); distinct auto_ids keep labels working.
-    payment_form = PaymentForm(auto_id="pay_%s")
-    adjustment_form = AdjustmentForm(auto_id="adj_%s")
-
-    if request.method == "POST":
-        action = request.POST.get("action", "payment")
-        if action == "adjustment":
-            adjustment_form = AdjustmentForm(request.POST, auto_id="adj_%s")
-            if adjustment_form.is_valid():
-                data = adjustment_form.cleaned_data
-                try:
-                    entry = record_adjustment(
-                        customer,
-                        data["amount"],
-                        user=request.user,
-                        direction=data["direction"],
-                        note=data["note"],
-                        entry_date=data["entry_date"],
-                    )
-                except LedgerError as exc:
-                    adjustment_form.add_error(exc.field or None, exc.message)
-                else:
-                    messages.success(
-                        request,
-                        f"Entry of ₹{entry.debit or entry.credit:.2f} recorded for "
-                        f"{customer.name}.",
-                    )
-                    return redirect("ledger:detail", pk=customer.pk)
-        else:
-            payment_form = PaymentForm(request.POST, auto_id="pay_%s")
-            if payment_form.is_valid():
-                data = payment_form.cleaned_data
-                try:
-                    entry = record_payment(
-                        customer,
-                        data["amount"],
-                        user=request.user,
-                        paid_on=data["paid_on"],
-                        note=data["note"],
-                    )
-                except LedgerError as exc:
-                    payment_form.add_error(exc.field or None, exc.message)
-                else:
-                    messages.success(
-                        request,
-                        f"Receipt {entry.reference} recorded — ₹{entry.credit:.2f} received "
-                        f"from {customer.name}.",
-                    )
-                    return redirect("ledger:detail", pk=customer.pk)
-
     rows = statement_rows(customer)
-    closing = balance_for(customer)
 
     return render(
         request,
@@ -175,11 +119,32 @@ def ledger_detail(request, pk: int):
         {
             "customer": customer,
             "rows": rows,
-            "closing": closing,
-            "payment_form": payment_form,
-            "adjustment_form": adjustment_form,
+            "closing": balance_for(customer),
             "total_debit": sum((r["entry"].debit for r in rows), Decimal("0.00")),
-            "total_credit": sum((r["entry"].credit for r in rows), Decimal("0.00")),
+        },
+    )
+
+
+@login_required
+def advance_edit(request, pk: int):
+    customer = get_object_or_404(Customer, pk=pk)
+    form = AdvanceForm(
+        request.POST or None,
+        initial={"amount": customer.advance_paid},
+    )
+    if request.method == "POST" and form.is_valid():
+        customer.advance_paid = form.cleaned_data["amount"]
+        customer.save(update_fields=["advance_paid", "updated_at"])
+        messages.success(request, f"Advance for {customer.name} saved.")
+        return redirect("ledger:detail", pk=customer.pk)
+
+    return render(
+        request,
+        "ledger/advance_form.html",
+        {
+            "customer": customer,
+            "form": form,
+            "closing": balance_for(customer),
         },
     )
 
@@ -262,7 +227,6 @@ def ledger_statement(request, pk: int):
             "rows": rows,
             "closing": balance_for(customer),
             "total_debit": sum((r["entry"].debit for r in rows), Decimal("0.00")),
-            "total_credit": sum((r["entry"].credit for r in rows), Decimal("0.00")),
             "auto_print": request.GET.get("print") == "1",
         },
     )

@@ -254,7 +254,8 @@ Also free from this model:
 * **Aging report**: 0–30 / 31–60 / 61–90 / 90+ days, per party.
 * **Credit limit** warning at billing time (soft block, owner override with a reason).
 * **Reminder list**: parties over their credit days — one WhatsApp message each.
-* Customers who pay in advance just carry a negative balance (credit), no special case.
+* Customers who pay in advance can be modelled as a negative balance; v1 instead keeps
+  the figure in `Customer.advance_paid` so it can be edited on its own.
 * Opening balances migrate straight from the notebook as `OPENING` entries.
 
 Corrections: a wrong entry is reversed by a new entry referencing it
@@ -266,12 +267,14 @@ separate `Party`, and the entry types are `bill`, `payment`, `void` and `adjustm
 billing still creates a `Customer` for every named sale, but those do not appear in
 the ledger's customer list (they do appear in History if they owe money).
 Unpaid bills post their balance automatically when finalised; voiding posts a
-reversing credit; a payment credits the account and gets a receipt number. Payments
-and adjustments are typed by staff and can be edited or deleted (the old values go to
-`LedgerEntryChange`); bill lines are locked to their invoice. Payments are not yet
-allocated to individual invoices — the shop works on the party balance, exactly like
-the notebook. Invoice allocation, aging and reminders stay on the roadmap; suppliers
-will attach to the same table when purchase orders are built.
+reversing credit. Following the owner's workflow, the ledger screen does not record
+payments or opening balances and does not carry old debts forward: only unpaid bills
+add to the account. `Customer.advance_paid` holds money a customer has paid in advance;
+it is edited directly on the account page and shown separately from the outstanding.
+Older `payment`/`adjustment` rows (from before this change) remain readable and
+editable (old values go to `LedgerEntryChange`); bill lines are locked to their
+invoice. Invoice allocation, aging and reminders stay on the roadmap; suppliers will
+attach to the same table when purchase orders are built.
 
 ### 5.7 India GST — the part that bites
 

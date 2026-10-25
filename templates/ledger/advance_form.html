@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Advance received · {{ customer.name }}{% endblock %}
+{% block breadcrumb %}Debt ledger{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Advance received</h1>
+    <p class="page-sub">
+      {{ customer.name }}
+      · account balance {{ closing|money }}
+    </p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'ledger:detail' customer.pk %}">Back to account</a>
+</div>
+
+<form method="post" style="max-width:620px;">
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="alert alert--error" style="margin-bottom:16px;">{{ form.non_field_errors }}</div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card__head"><span class="card__title">Money paid in advance</span></div>
+    <div class="card__body">
+      {% include "partials/field.html" with field=form.amount %}
+      <p class="small muted" style="margin-bottom:0;">
+        Some customers pay before buying and then keep taking medicines. Enter the
+        amount still held by the shop; reduce it as the advance gets used up.
+      </p>
+    </div>
+  </div>
+
+  <div class="inline-actions">
+    <button class="btn btn--primary" type="submit">Save advance</button>
+  </div>
+</form>
+{% endblock %}

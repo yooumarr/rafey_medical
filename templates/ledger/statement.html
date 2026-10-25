@@ -53,7 +53,6 @@
         <th>Date</th>
         <th>Particulars</th>
         <th class="num">Debit</th>
-        <th class="num">Credit</th>
         <th class="num">Balance</th>
       </tr>
     </thead>
@@ -65,20 +64,21 @@
             {{ row.entry.description|default:row.entry.get_kind_display }}
             {% if row.entry.reference %}<div class="small muted">{{ row.entry.reference }}</div>{% endif %}
           </td>
-          <td class="num">{% if row.entry.debit %}{{ row.entry.debit|money }}{% else %}—{% endif %}</td>
-          <td class="num">{% if row.entry.credit %}{{ row.entry.credit|money }}{% else %}—{% endif %}</td>
+          <td class="num">
+            {% if row.entry.debit %}{{ row.entry.debit|money }}
+            {% elif row.entry.credit %}<span class="muted">−{{ row.entry.credit|money }}</span>
+            {% else %}—{% endif %}
+          </td>
           <td class="num">{{ row.balance|money }}</td>
         </tr>
       {% empty %}
-        <tr><td colspan="5" class="muted">No entries on this account.</td></tr>
+        <tr><td colspan="4" class="muted">No entries on this account.</td></tr>
       {% endfor %}
     </tbody>
     {% if rows %}
       <tfoot>
         <tr>
-          <th colspan="2">Totals</th>
-          <th class="num">{{ total_debit|money }}</th>
-          <th class="num">{{ total_credit|money }}</th>
+          <th colspan="3">Balance</th>
           <th class="num">{{ closing|money }}</th>
         </tr>
       </tfoot>
@@ -91,6 +91,11 @@
       {{ closing|money }} (advance with the shop)
     {% else %}
       {{ closing|money }} ({{ closing|in_words }})
+    {% endif %}
+    {% if customer.advance_paid %}
+      <div class="small muted" style="margin-top:6px;">
+        Advance received: {{ customer.advance_paid|money }}
+      </div>
     {% endif %}
   </div>
 

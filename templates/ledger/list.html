@@ -8,7 +8,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">Debt ledger</h1>
-    <p class="page-sub">Who owes the shop money, what they paid, and when.</p>
+    <p class="page-sub">Who owes the shop money, and how much.</p>
   </div>
   <a class="btn btn--primary" href="{% url 'ledger:customer_create' %}">Add customer</a>
 </div>
@@ -64,7 +64,7 @@
                 {% if row.balance > 0 %}
                   <span style="color:var(--warn);">{{ row.balance|money }}</span>
                 {% elif row.balance < 0 %}
-                  <span class="badge badge--ok">Advance</span>
+                  <span class="badge badge--ok">Credit</span>
                 {% else %}
                   <span class="muted">—</span>
                 {% endif %}
@@ -130,7 +130,7 @@
                 {% if row.balance > 0 %}
                   <strong style="color:var(--warn);">{{ row.balance|money }}</strong>
                 {% elif row.balance < 0 %}
-                  <span class="badge badge--ok">Advance {{ row.balance|money }}</span>
+                  <span class="badge badge--ok">Credit {{ row.balance|money }}</span>
                 {% else %}
                   <span class="muted">Settled</span>
                 {% endif %}
