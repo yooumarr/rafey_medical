@@ -27,14 +27,14 @@ class StockEntryForm(forms.Form):
         label="Unit",
     )
     mrp = forms.DecimalField(
-        min_value=0, max_digits=12, decimal_places=2, label="MRP per pack"
+        min_value=0, max_digits=12, decimal_places=2, label="MRP per strip"
     )
     purchase_rate = forms.DecimalField(
         min_value=0,
         max_digits=12,
         decimal_places=2,
         required=False,
-        label="Purchase rate per pack",
+        label="Purchase rate per strip",
     )
     distributor = forms.CharField(max_length=120, required=False, label="Distributor")
 
@@ -43,6 +43,7 @@ class StockEntryForm(forms.Form):
         if product is not None:
             self.fields["product"].initial = product
             self.fields["mrp"].initial = product.mrp
+            self.fields["unit"].initial = product.unit_options()[0]["value"]
         for field in self.fields.values():
             field.widget.attrs.setdefault("class", "field-input")
 

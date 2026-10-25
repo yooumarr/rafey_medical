@@ -62,6 +62,14 @@ def multiply(value, arg):
         return 0
 
 
+@register.filter
+def stock(pieces, product) -> str:
+    """Pieces rendered the way the shop counts stock: strips plus loose pieces."""
+    if product is None:
+        return f"{pieces} pcs"
+    return product.stock_label(pieces)
+
+
 _ONES = [
     "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
     "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",

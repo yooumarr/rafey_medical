@@ -89,10 +89,14 @@ class Product(TimeStampedModel):
     )
 
     mrp = models.DecimalField(
-        "default MRP (per pack)",
+        "MRP per strip",
         max_digits=12,
         decimal_places=2,
         default=0,
+        help_text=(
+            "Price printed on one strip. For a bottle, tube or syrup this is "
+            "the price of one unit."
+        ),
     )
     reorder_level = models.PositiveIntegerField(
         default=0, help_text="Order more when sellable stock falls to this many pieces."
@@ -128,37 +132,62 @@ class Product(TimeStampedModel):
             return f"Pack ({self.pieces_per_strip})"
         return f"Pack ({self.strips_per_pack}×{self.pieces_per_strip})"
 
+    @property
+    def strip_label(self) -> str:
+        if self.pieces_per_strip > 1:
+            return f"Strip ({self.pieces_per_strip})"
+        if self.strips_per_pack > 1:
+            return "Strip"
+        return "Unit"
+
     def price_for_unit(self, unit: str) -> Decimal:
-        """Selling price for one ``unit``, derived from the pack MRP."""
-        if unit == "pack":
+        """Selling price for one ``unit``, derived from the strip MRP.
+
+        The strip is the reference price: a full pack costs one strip price per
+        strip, and a loose piece costs ``1 / pieces_per_strip`` of a strip.
+        """
+        if unit == "strip":
             value = self.mrp
-        elif unit == "strip":
-            value = self.mrp / Decimal(max(1, self.strips_per_pack))
+        elif unit == "pack":
+            value = self.mrp * Decimal(max(1, self.strips_per_pack))
         elif unit == "piece":
-            value = self.mrp / Decimal(self.pieces_per_pack)
+            value = self.mrp / Decimal(max(1, self.pieces_per_strip))
         else:
             raise ValueError(f"Unknown unit {unit!r}")
         return Decimal(value).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
 
     def unit_options(self) -> list[dict]:
-        """Sellable units for this product, with per-unit price and piece count."""
+        """Sellable units for this product, with per-unit price and piece count.
+
+        Strips come first because that is how the shop quotes medicines; the
+        pack and the loose piece are derived from the strip price.
+        """
+        if self.pieces_per_strip <= 1 and self.strips_per_pack <= 1:
+            # Bottles, tubes, syrups: one unit, sold whole.
+            return [
+                {
+                    "value": "pack",
+                    "label": "Pack",
+                    "pieces": 1,
+                    "price": str(self.price_for_unit("pack")),
+                }
+            ]
+
         options = [
             {
-                "value": "pack",
-                "label": self.pack_label,
-                "pieces": self.pieces_per_pack,
-                "price": str(self.price_for_unit("pack")),
+                "value": "strip",
+                "label": self.strip_label,
+                "pieces": max(1, self.pieces_per_strip),
+                "price": str(self.price_for_unit("strip")),
             }
         ]
         if self.strips_per_pack > 1:
             options.append(
                 {
-                    "value": "strip",
-                    "label": f"Strip ({self.pieces_per_strip})"
-                    if self.pieces_per_strip > 1
-                    else "Strip",
-                    "pieces": self.pieces_per_strip,
-                    "price": str(self.price_for_unit("strip")),
+                    "value": "pack",
+                    "label": self.pack_label,
+                    "pieces": self.pieces_per_pack,
+                    "price": str(self.price_for_unit("pack")),
                 }
             )
         if self.pieces_per_strip > 1:
@@ -171,6 +200,23 @@ class Product(TimeStampedModel):
                 }
             )
         return options
+
+    def stock_label(self, pieces) -> str:
+        """Stock shown the way the shop counts it: strips plus loose pieces."""
+        try:
+            total = int(pieces or 0)
+        except (TypeError, ValueError):
+            total = 0
+        if self.pieces_per_strip <= 1:
+            return f"{total:,} pcs"
+        strips, loose = divmod(abs(total), self.pieces_per_strip)
+        parts = []
+        if strips:
+            parts.append(f"{strips:,} strip" + ("" if strips == 1 else "s"))
+        if loose:
+            parts.append(f"{loose} pc" + ("" if loose == 1 else "s"))
+        text = " + ".join(parts) if parts else "0 strips"
+        return f"-{text}" if total < 0 else text
 
     def pieces_for(self, unit: str, units: int) -> int:
         for option in self.unit_options():

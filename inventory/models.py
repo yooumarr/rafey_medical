@@ -54,7 +54,11 @@ class Batch(models.Model):
     batch_no = models.CharField(max_length=60)
     expiry_date = models.DateField(help_text="First day of the expiry month.")
     mrp = models.DecimalField(
-        "MRP (per pack)", max_digits=12, decimal_places=2, default=0
+        "MRP per strip",
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text="Price printed on one strip of this batch.",
     )
     purchase_rate = models.DecimalField(
         "purchase rate (per pack)",

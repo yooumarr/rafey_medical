@@ -7,7 +7,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">{% if product %}Edit item{% else %}Add item{% endif %}</h1>
-    <p class="page-sub">MRP here is the price on the pack. Stock is added separately.</p>
+    <p class="page-sub">MRP here is the price printed on one strip. Stock is added separately.</p>
   </div>
   <a class="btn btn--ghost" href="{% url 'catalog:product_list' %}">Back to items</a>
 </div>
@@ -37,7 +37,7 @@
   </div>
 
   <div class="card" style="margin-top:18px;">
-    <div class="card__head"><span class="card__title">Pack and pricing</span></div>
+    <div class="card__head"><span class="card__title">Strip and pricing</span></div>
     <div class="card__body">
       <div class="form-grid form-grid--3">
         {% include "partials/field.html" with field=form.pieces_per_strip %}

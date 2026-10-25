@@ -82,7 +82,7 @@
             <div class="search-result__price" x-text="money(product.mrp)"></div>
             <div class="search-result__stock"
                  :class="{ 'is-out': product.available <= 0 }"
-                 x-text="product.available > 0 ? product.available + ' pcs' : 'No stock'"></div>
+                 x-text="product.available > 0 ? stockLabel(product, product.available) : 'No stock'"></div>
           </li>
         </template>
       </ul>
@@ -119,7 +119,7 @@
             </div>
           </div>
 
-          <select class="cart__unit" x-model="line.unit" @change="onUnitChange(line)" aria-label="Unit">
+          <select class="cart__unit" x-model="line.unit" @change="onUnitChange(line, $event.target.value)" aria-label="Unit">
             <template x-for="option in line.product.units" :key="option.value">
               <option :value="option.value" x-text="option.label"></option>
             </template>

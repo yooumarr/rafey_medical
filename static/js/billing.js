@@ -34,6 +34,18 @@ document.addEventListener("alpine:init", () => {
       );
     },
 
+    stockLabel(product, pieces) {
+      const perStrip = Number(product.pieces_per_strip) || 1;
+      const total = Number(pieces) || 0;
+      if (perStrip <= 1) return total + " pcs";
+      const strips = Math.floor(total / perStrip);
+      const loose = total % perStrip;
+      const parts = [];
+      if (strips) parts.push(strips + (strips === 1 ? " strip" : " strips"));
+      if (loose) parts.push(loose + (loose === 1 ? " pc" : " pcs"));
+      return parts.length ? parts.join(" + ") : "0 strips";
+    },
+
     // -- search ---------------------------------------------------------
     async runSearch() {
       const query = this.query.trim();
@@ -85,7 +97,7 @@ document.addEventListener("alpine:init", () => {
           product: product,
           unit: unit.value,
           qty: 1,
-          price: unit.price,
+          price: Number(unit.price),
           discount: "0",
         });
       }
@@ -105,9 +117,10 @@ document.addEventListener("alpine:init", () => {
       return line.product.units.find((option) => option.value === line.unit);
     },
 
-    onUnitChange(line) {
+    onUnitChange(line, unit) {
+      if (unit) line.unit = unit;
       const option = this.unitOption(line);
-      if (option) line.price = option.price;
+      if (option) line.price = Number(option.price);
     },
 
     pieces(line) {

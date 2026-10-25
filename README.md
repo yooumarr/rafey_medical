@@ -22,8 +22,8 @@ Billing module (phase 1):
   financial year (`INV-2026-27-0001`).
 * **Bill page** — A5 print layout with shop header, batch/expiry per line, amount in
   words, paid/balance. Voiding restores the stock and keeps the invoice number.
-* **Item master** — company, form, strength, pack size, MRP, reorder level.
-* **Stock** — batch entry with expiry `MM/YYYY`, MRP and distributor; in-stock,
+* **Item master** — company, form, strength, tablets per strip, MRP per strip, reorder level.
+* **Stock** — batch entry with expiry `MM/YYYY`, MRP per strip and distributor; in-stock,
   expiring-soon and expired views.
 * Dashboard with today/month sales, reorder list and expiry warnings.
 

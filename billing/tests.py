@@ -14,7 +14,13 @@ from inventory.models import StockMovement
 from inventory.services import add_stock
 
 from .models import Invoice
-from .services import BillingError, create_invoice, record_print, void_invoice
+from .services import (
+    BillingError,
+    create_invoice,
+    record_print,
+    search_products,
+    void_invoice,
+)
 
 
 class BillingTestCase(TestCase):
@@ -94,8 +100,8 @@ class BillingTestCase(TestCase):
 
         line = invoice.lines.get()
         self.assertEqual(line.qty_pieces, 20)
-        self.assertEqual(line.unit_price, Decimal("10.00"))
-        self.assertEqual(invoice.total, Decimal("20.00"))
+        self.assertEqual(line.unit_price, Decimal("100.00"))
+        self.assertEqual(invoice.total, Decimal("200.00"))
         self.assertEqual(batch.on_hand, 980)
         self.assertEqual(invoice.status, Invoice.Status.FINAL)
         self.assertEqual(invoice.number, f"INV-{invoice.fy}-0001")
@@ -104,12 +110,59 @@ class BillingTestCase(TestCase):
         self.assertEqual(movement.qty_delta, -20)
         self.assertEqual(movement.reference, invoice.number)
 
-    def test_piece_price_is_derived_from_pack_mrp(self):
+    def test_piece_price_is_derived_from_strip_mrp(self):
         self.receive()
         invoice = self.sell(units=3, unit="piece")
         line = invoice.lines.get()
-        self.assertEqual(line.unit_price, Decimal("1.00"))
-        self.assertEqual(invoice.total, Decimal("3.00"))
+        self.assertEqual(line.unit_price, Decimal("10.00"))
+        self.assertEqual(invoice.total, Decimal("30.00"))
+
+    def test_unit_rates_come_from_the_strip_mrp(self):
+        """The counter's example: ₹25 printed on a strip of 10, 10 strips a box."""
+        product = Product.objects.create(
+            name="Cetirizine",
+            strength="10 mg",
+            manufacturer=self.manufacturer,
+            form=Product.Form.TABLET,
+            pieces_per_strip=10,
+            strips_per_pack=10,
+            mrp=Decimal("25.00"),
+        )
+        self.assertEqual(product.price_for_unit("strip"), Decimal("25.00"))
+        self.assertEqual(product.price_for_unit("pack"), Decimal("250.00"))
+        self.assertEqual(product.price_for_unit("piece"), Decimal("2.50"))
+
+        add_stock(
+            product=product,
+            batch_no="CTZ1",
+            expiry_date=date(2027, 1, 1),
+            qty_pieces=1000,
+            mrp=product.mrp,
+        )
+        invoice = create_invoice(
+            items=[
+                {
+                    "product_id": product.pk,
+                    "sold_unit": "piece",
+                    "units_sold": 4,
+                }
+            ],
+            user=self.user,
+            customer_name="Test Patient",
+        )
+        self.assertEqual(invoice.total, Decimal("10.00"))
+
+    def test_search_payload_starts_with_the_strip(self):
+        self.receive()
+        product = search_products("Amoxicillin")[0]
+        self.assertEqual(product["units"][0]["value"], "strip")
+        self.assertEqual(product["units"][0]["label"], "Strip (10)")
+        self.assertEqual(product["units"][0]["price"], "100.00")
+
+    def test_stock_is_shown_in_strips(self):
+        self.assertEqual(self.product.stock_label(103), "10 strips + 3 pcs")
+        self.assertEqual(self.product.stock_label(10), "1 strip")
+        self.assertEqual(self.product.stock_label(0), "0 strips")
 
     def test_insufficient_stock_rolls_everything_back(self):
         self.receive(packs=1)  # 100 pieces
@@ -139,14 +192,14 @@ class BillingTestCase(TestCase):
             [line.batch.batch_no for line in invoice.lines.order_by("id")],
             ["EARLY", "LATE"],
         )
-        # The two lines must add up to exactly 8 strips at 10.00 each.
-        self.assertEqual(invoice.total, Decimal("80.00"))
+        # The two lines must add up to exactly 8 strips at 100.00 each.
+        self.assertEqual(invoice.total, Decimal("800.00"))
 
     def test_discount_reduces_total(self):
         self.receive()
         invoice = self.sell(units=2, discount="5.00")
         self.assertEqual(invoice.discount_total, Decimal("5.00"))
-        self.assertEqual(invoice.total, Decimal("15.00"))
+        self.assertEqual(invoice.total, Decimal("195.00"))
 
     def test_amount_paid_defaults_to_total(self):
         self.receive()
@@ -156,8 +209,8 @@ class BillingTestCase(TestCase):
 
     def test_partial_payment_records_balance(self):
         self.receive()
-        invoice = self.sell(units=2, amount_paid="15.00")
-        self.assertEqual(invoice.balance_due, Decimal("5.00"))
+        invoice = self.sell(units=2, amount_paid="150.00")
+        self.assertEqual(invoice.balance_due, Decimal("50.00"))
 
     def test_reprint_does_not_deduct_stock_again(self):
         batch = self.receive()

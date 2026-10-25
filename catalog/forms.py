@@ -36,9 +36,9 @@ class ProductForm(forms.ModelForm):
             ),
         }
         help_texts = {
-            "mrp": "MRP printed on the pack (per full pack).",
-            "pieces_per_strip": "Use 1 for syrups, bottles, tubes.",
-            "strips_per_pack": "Use 1 if the item is not sold in strips.",
+            "mrp": "Price printed on one strip (one bottle or tube for liquids).",
+            "pieces_per_strip": "Tablets in one strip. Use 1 for syrups, bottles, tubes.",
+            "strips_per_pack": "Strips in a full box. Use 1 if you buy only strips.",
         }
 
     def __init__(self, *args, **kwargs):

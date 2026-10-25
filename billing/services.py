@@ -78,6 +78,7 @@ def serialize_product(product: Product) -> dict:
         "company": product.manufacturer.name,
         "mrp": str(product.mrp),
         "available": product.available,
+        "pieces_per_strip": product.pieces_per_strip,
         "schedule": product.schedule,
         "units": product.unit_options(),
     }

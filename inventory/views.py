@@ -83,7 +83,8 @@ def stock_entry(request):
         else:
             messages.success(
                 request,
-                f"Added {form.pieces()} pcs to {batch.product.display_name} "
+                f"Added {batch.product.stock_label(form.pieces())} to "
+                f"{batch.product.display_name} "
                 f"(batch {batch.batch_no}, exp {batch.expiry_label}).",
             )
             if "save_and_new" in request.POST:

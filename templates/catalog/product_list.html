@@ -8,7 +8,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">Items</h1>
-    <p class="page-sub">The medicine master: name, company, pack size and MRP.</p>
+    <p class="page-sub">The medicine master: name, company, strip size and MRP.</p>
   </div>
   <a class="btn btn--primary" href="{% url 'catalog:product_create' %}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -32,8 +32,8 @@
           <th>Item</th>
           <th>Code</th>
           <th>Company</th>
-          <th>Pack</th>
-          <th class="num">MRP</th>
+          <th>Strip</th>
+          <th class="num">MRP / strip</th>
           <th class="num">In stock</th>
           <th></th>
         </tr>
@@ -47,11 +47,11 @@
             </td>
             <td class="small nowrap">{{ product.code }}</td>
             <td class="small">{{ product.manufacturer.name }}</td>
-            <td class="small nowrap">{{ product.pack_label }}</td>
+            <td class="small nowrap">{{ product.strip_label }}</td>
             <td class="num">{{ product.mrp|money }}</td>
             <td class="num">
               <span class="badge {% if product.available == 0 %}badge--danger{% elif product.available <= product.reorder_level %}badge--warn{% else %}badge--ok{% endif %}">
-                {{ product.available }} pcs
+                {{ product.available|stock:product }}
               </span>
             </td>
             <td class="num nowrap">

@@ -54,7 +54,7 @@
               </td>
               <td class="num">
                 <span class="badge {% if product.available == 0 %}badge--danger{% else %}badge--warn{% endif %}">
-                  {{ product.available }} pcs
+                  {{ product.available|stock:product }}
                 </span>
               </td>
               <td class="num muted">{{ product.reorder_level }}</td>
@@ -87,7 +87,7 @@
                   {{ batch.expiry_label }}
                 </span>
               </td>
-              <td class="num">{{ batch.stock }} pcs</td>
+              <td class="num">{{ batch.stock|stock:batch.product }}</td>
             </tr>
           {% empty %}
             <tr><td colspan="4"><div class="empty"><div class="empty__title">Nothing expiring in the next 90 days</div></div></td></tr>

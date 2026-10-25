@@ -8,7 +8,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">Stock</h1>
-    <p class="page-sub">Batch-wise stock, counted in pieces. Earliest expiry first.</p>
+    <p class="page-sub">Batch-wise stock, counted in strips and loose pieces. Earliest expiry first.</p>
   </div>
   <a class="btn btn--primary" href="{% url 'inventory:stock_entry' %}">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -38,7 +38,7 @@
           <th>Batch</th>
           <th class="num">Expiry</th>
           <th class="num">Stock</th>
-          <th class="num">MRP</th>
+          <th class="num">MRP / strip</th>
           <th>Distributor</th>
           <th class="num">Received</th>
         </tr>
@@ -59,7 +59,7 @@
                 {{ batch.expiry_label }}
               </span>
             </td>
-            <td class="num"><strong>{{ batch.stock }}</strong> <span class="small muted">pcs</span></td>
+            <td class="num"><strong>{{ batch.stock|stock:batch.product }}</strong></td>
             <td class="num">{{ batch.mrp|money }}</td>
             <td class="small">{{ batch.distributor|default:"—" }}</td>
             <td class="num small muted">{{ batch.received_at|date:"j M Y" }}</td>
