@@ -31,19 +31,22 @@ Debt ledger (phase 2):
 
 * **Customers and history** — one page with a customer directory (people you add with
   **Add customer**, each row has an **Open** button) beside the history of accounts that
-  still owe money. The search box filters both tables.
+  still owe money. The search box filters both tables. On an account, **Edit customer**
+  changes the name, phone or address.
 * **Automatic** — completing a bill with a balance posts one debit (the unpaid amount)
-  to that customer's account. Fully paid bills write nothing. That is how a debt gets
-  recorded; there is no separate payment screen.
+  to that customer's account. Fully paid bills write nothing.
+* **Add entry** — records an amount the customer owes outside a bill, with a date and a
+  reason. The button sits in the account history table, after the last entry.
 * **Advance received** — some customers pay before buying and then keep taking medicines.
   Their account shows the amount still held by the shop, with an **Edit** button to set
   it or reduce it as the advance is used.
-* **Statement** — printable A4 statement with every bill and a running balance.
+* **Statement** — printable A4 statement with every bill, manual entry and a running
+  balance.
 * **Voiding a bill** adds a reversing credit on the account, so the debt disappears with
   the stock reversal; the original debit stays in history.
-* **Corrections** — an older manual entry can still be edited or deleted if it was
-  typed wrong. Every change is kept in an audit trail (who, when, old and new value).
-  Bill lines are locked: void the bill instead.
+* **Corrections** — a manual entry can be edited or deleted if it was typed wrong. Every
+  change is kept in an audit trail (who, when, old and new value). Bill lines are locked:
+  void the bill instead.
 * Balances are never stored: `SUM(debit) - SUM(credit)` per customer.
 
 Not built yet: purchase orders, barcode stickers, tax/GST breakup,
@@ -98,7 +101,7 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-58 tests cover the rules that must never break: stock deduction, FEFO splitting,
+63 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
 ledger (unpaid bills posting, void reversal, advances, running balance, append-only).
@@ -155,8 +158,8 @@ before running two counters at once.
 
 * Money is `Decimal` (`NUMERIC(12,2)`); quantities are integer **pieces**.
 * Stock rows are append-only. Ledger bill lines are written by billing and never edited;
-  older manual ledger entries can be corrected, and every change is recorded in an audit
-  trail. The advance paid is a single editable figure on the customer.
+  manual ledger entries can be added, corrected or deleted, and every change is recorded
+  in an audit trail. The advance paid is a single editable figure on the customer.
 * Never delete an invoice; void it.
 * Product names/batch numbers/MRP are snapshotted onto invoice lines so old bills
   never change when the catalogue does.

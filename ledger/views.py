@@ -14,12 +14,13 @@ from django.views.decorators.http import require_POST
 from billing.models import Customer
 from core.aggregates import ZERO_MONEY
 
-from .forms import AdvanceForm, CustomerForm, EntryEditForm
+from .forms import AdvanceForm, CustomerForm, EntryCreateForm, EntryEditForm
 from .models import LedgerEntry
 from .services import (
     LedgerError,
     balance_for,
     delete_entry,
+    record_adjustment,
     statement_rows,
     update_entry,
 )
@@ -109,6 +110,22 @@ def customer_create(request):
 
 
 @login_required
+def customer_edit(request, pk: int):
+    customer = get_object_or_404(Customer, pk=pk)
+    form = CustomerForm(request.POST or None, instance=customer)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"{customer.name} updated.")
+        return redirect("ledger:detail", pk=customer.pk)
+
+    return render(
+        request,
+        "ledger/customer_form.html",
+        {"form": form, "customer": customer},
+    )
+
+
+@login_required
 def ledger_detail(request, pk: int):
     customer = get_object_or_404(Customer, pk=pk)
     rows = statement_rows(customer)
@@ -141,6 +158,41 @@ def advance_edit(request, pk: int):
     return render(
         request,
         "ledger/advance_form.html",
+        {
+            "customer": customer,
+            "form": form,
+            "closing": balance_for(customer),
+        },
+    )
+
+
+@login_required
+def entry_create(request, pk: int):
+    customer = get_object_or_404(Customer, pk=pk)
+    form = EntryCreateForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            entry = record_adjustment(
+                customer,
+                data["amount"],
+                user=request.user,
+                direction="debit",
+                note=data["note"],
+                entry_date=data["entry_date"],
+            )
+        except LedgerError as exc:
+            form.add_error(exc.field or None, exc.message)
+        else:
+            messages.success(
+                request,
+                f"Entry of ₹{entry.debit:.2f} added for {customer.name}.",
+            )
+            return redirect("ledger:detail", pk=customer.pk)
+
+    return render(
+        request,
+        "ledger/entry_new.html",
         {
             "customer": customer,
             "form": form,

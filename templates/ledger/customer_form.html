@@ -1,15 +1,25 @@
 {% extends "base.html" %}
 
-{% block title %}Add a customer · Debt ledger{% endblock %}
+{% block title %}{% if customer %}Edit {{ customer.name }}{% else %}Add a customer{% endif %} · Debt ledger{% endblock %}
 {% block breadcrumb %}Debt ledger{% endblock %}
 
 {% block content %}
 <div class="page-head">
   <div>
-    <h1 class="page-title">Add a customer</h1>
-    <p class="page-sub">For someone from the old notebook who has no bill in the system yet.</p>
+    <h1 class="page-title">{% if customer %}Edit customer{% else %}Add a customer{% endif %}</h1>
+    <p class="page-sub">
+      {% if customer %}
+        Change the name, phone or address for this account.
+      {% else %}
+        For someone from the old notebook who has no bill in the system yet.
+      {% endif %}
+    </p>
   </div>
-  <a class="btn btn--ghost" href="{% url 'ledger:list' %}">Back to ledger</a>
+  {% if customer %}
+    <a class="btn btn--ghost" href="{% url 'ledger:detail' customer.pk %}">Back to account</a>
+  {% else %}
+    <a class="btn btn--ghost" href="{% url 'ledger:list' %}">Back to ledger</a>
+  {% endif %}
 </div>
 
 <form method="post" style="max-width:620px;">
@@ -25,12 +35,16 @@
       {% include "partials/field.html" with field=form.name %}
       {% include "partials/field.html" with field=form.phone %}
       {% include "partials/field.html" with field=form.address %}
-      <p class="small muted">Only the name is required. You can record any advance they have paid on the next screen.</p>
+      {% if not customer %}
+        <p class="small muted">Only the name is required. You can record any advance they have paid on the next screen.</p>
+      {% endif %}
     </div>
   </div>
 
   <div class="inline-actions">
-    <button class="btn btn--primary" type="submit">Save customer</button>
+    <button class="btn btn--primary" type="submit">
+      {% if customer %}Save changes{% else %}Save customer{% endif %}
+    </button>
   </div>
 </form>
 {% endblock %}

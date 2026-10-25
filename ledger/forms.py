@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django import forms
+from django.utils import timezone
 
 from billing.models import Customer
 
@@ -21,11 +22,16 @@ class CustomerForm(forms.ModelForm):
 
     def clean_name(self):
         name = self.cleaned_data["name"].strip()
-        existing = Customer.objects.filter(name__iexact=name).first()
+        others = Customer.objects.filter(name__iexact=name)
+        if self.instance.pk:
+            others = others.exclude(pk=self.instance.pk)
+        existing = others.first()
         if existing and existing.ledger_account:
             raise forms.ValidationError(
                 "This customer is already in the ledger — search for them above."
             )
+        if existing and self.instance.pk:
+            raise forms.ValidationError("Another customer already has this name.")
         return name
 
 
@@ -81,3 +87,36 @@ class AdvanceForm(forms.Form):
             "Set it to 0 when nothing is left."
         ),
     )
+
+
+class EntryCreateForm(forms.Form):
+    """An amount the customer owes that did not come from a bill."""
+
+    entry_date = forms.DateField(
+        label="Date",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    amount = forms.DecimalField(
+        label="Amount they owe",
+        max_digits=12,
+        decimal_places=2,
+        min_value=0.01,
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "min": "0.01", "placeholder": "0.00", "autofocus": True}
+        ),
+    )
+    note = forms.CharField(
+        label="What is it for?",
+        max_length=200,
+        widget=forms.TextInput(attrs={"placeholder": "Medicines taken on credit"}),
+    )
+
+    def clean_entry_date(self):
+        return self.cleaned_data.get("entry_date") or timezone.localdate()
+
+    def clean_note(self):
+        note = self.cleaned_data["note"].strip()
+        if not note:
+            raise forms.ValidationError("Write what this entry is for.")
+        return note

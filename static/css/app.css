@@ -574,6 +574,16 @@ table.table {
   white-space: nowrap;
 }
 
+/* Full-width action row that sits just after the last entry. */
+.table__action {
+  padding: 14px;
+  text-align: center;
+}
+
+.table tbody tr:hover td.table__action {
+  background: transparent;
+}
+
 .empty {
   padding: 40px 20px;
   text-align: center;

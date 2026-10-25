@@ -267,14 +267,15 @@ separate `Party`, and the entry types are `bill`, `payment`, `void` and `adjustm
 billing still creates a `Customer` for every named sale, but those do not appear in
 the ledger's customer list (they do appear in History if they owe money).
 Unpaid bills post their balance automatically when finalised; voiding posts a
-reversing credit. Following the owner's workflow, the ledger screen does not record
-payments or opening balances and does not carry old debts forward: only unpaid bills
-add to the account. `Customer.advance_paid` holds money a customer has paid in advance;
-it is edited directly on the account page and shown separately from the outstanding.
-Older `payment`/`adjustment` rows (from before this change) remain readable and
-editable (old values go to `LedgerEntryChange`); bill lines are locked to their
-invoice. Invoice allocation, aging and reminders stay on the roadmap; suppliers will
-attach to the same table when purchase orders are built.
+reversing credit. Following the owner's workflow, the ledger screen is a one-sided debt
+book: unpaid bills add to the account, and **Add entry** records an amount owed outside
+a bill (with a date and reason). Payments are not recorded as their own lines.
+`Customer.advance_paid` holds money a customer has paid in advance; it is edited
+directly on the account page and shown separately from the outstanding. Manual entries
+can be edited or deleted (old values go to `LedgerEntryChange`); bill lines are locked
+to their invoice. Older `payment`/`adjustment` rows remain readable. Invoice allocation,
+aging and reminders stay on the roadmap; suppliers will attach to the same table when
+purchase orders are built.
 
 ### 5.7 India GST — the part that bites
 

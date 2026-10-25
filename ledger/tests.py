@@ -326,6 +326,89 @@ class LedgerTestCase(TestCase):
         self.assertNotContains(response, "Old balance")
         self.assertNotContains(response, "Credit")
 
+    def test_edit_customer_updates_their_details(self):
+        customer = Customer.objects.create(
+            name="Old Name",
+            phone="9000000000",
+            address="Old address",
+            ledger_account=True,
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/customer/edit/",
+            {"name": "New Name", "phone": "9111111111", "address": "Bhiwandi"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        customer.refresh_from_db()
+        self.assertEqual(customer.name, "New Name")
+        self.assertEqual(customer.phone, "9111111111")
+        self.assertEqual(customer.address, "Bhiwandi")
+
+    def test_edit_customer_rejects_another_customers_name(self):
+        Customer.objects.create(name="Taken Name", ledger_account=True)
+        customer = Customer.objects.create(name="My Name", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/customer/edit/",
+            {"name": "taken name", "phone": "", "address": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("name", response.context["form"].errors)
+        customer.refresh_from_db()
+        self.assertEqual(customer.name, "My Name")
+
+    def test_account_page_has_customer_edit_and_add_entry_buttons(self):
+        invoice = self.sell(units=1)
+        customer = invoice.customer
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+
+        self.assertContains(response, f"/ledger/{customer.pk}/customer/edit/")
+        self.assertContains(response, f"/ledger/{customer.pk}/entries/new/")
+        self.assertContains(response, "Add entry")
+
+    def test_add_entry_posts_a_manual_debit(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/entries/new/",
+            {
+                "entry_date": "2026-10-01",
+                "amount": "250.00",
+                "note": "Medicines on credit",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry = LedgerEntry.objects.get(customer=customer)
+        self.assertEqual(entry.kind, LedgerEntry.Kind.ADJUSTMENT)
+        self.assertEqual(entry.debit, Decimal("250.00"))
+        self.assertEqual(entry.credit, Decimal("0.00"))
+        self.assertEqual(entry.description, "Medicines on credit")
+        self.assertEqual(entry.entry_date, date(2026, 10, 1))
+        self.assertTrue(entry.is_manual)
+        self.assertEqual(balance_for(customer), Decimal("250.00"))
+
+    def test_add_entry_needs_a_note_and_a_positive_amount(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/entries/new/",
+            {"entry_date": "", "amount": "0.00", "note": "  "},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("amount", response.context["form"].errors)
+        self.assertIn("note", response.context["form"].errors)
+        self.assertFalse(LedgerEntry.objects.exists())
+
     def test_add_customer_opens_their_account(self):
         self.client.force_login(self.user)
 
