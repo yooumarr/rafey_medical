@@ -103,10 +103,6 @@ class Invoice(TimeStampedModel):
         return (self.total or ZERO) - (self.amount_paid or ZERO)
 
     @property
-    def item_count(self) -> int:
-        return sum(line.qty_pieces for line in self.lines.all())
-
-    @property
     def is_editable(self) -> bool:
         return self.status == self.Status.DRAFT
 

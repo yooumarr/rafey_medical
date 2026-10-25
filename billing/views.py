@@ -8,7 +8,7 @@ import logging
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -114,7 +114,7 @@ def invoice_list(request):
     invoices = (
         Invoice.objects.select_related("created_by")
         .search(query)
-        .annotate(pieces=Coalesce(Sum("lines__qty_pieces"), 0))
+        .annotate(item_count=Count("lines__batch__product", distinct=True))
     )
     status = request.GET.get("status", "")
     if status:

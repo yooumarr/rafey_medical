@@ -195,6 +195,53 @@ class BillingTestCase(TestCase):
         # The two lines must add up to exactly 8 strips at 100.00 each.
         self.assertEqual(invoice.total, Decimal("800.00"))
 
+    def test_history_counts_unique_items_not_quantity(self):
+        self.receive()
+        other = Product.objects.create(
+            name="ORS",
+            manufacturer=self.manufacturer,
+            form=Product.Form.POWDER,
+            pieces_per_strip=1,
+            strips_per_pack=1,
+            mrp=Decimal("22.00"),
+        )
+        add_stock(
+            product=other,
+            batch_no="ORS1",
+            expiry_date=date(2028, 6, 1),
+            qty_pieces=24,
+            mrp=other.mrp,
+        )
+        invoice = create_invoice(
+            items=[
+                {"product_id": self.product.pk, "sold_unit": "strip", "units_sold": 3},
+                {"product_id": other.pk, "sold_unit": "pack", "units_sold": 2},
+            ],
+            user=self.user,
+            customer_name="Test Patient",
+        )
+
+        self.client.force_login(self.user)
+        listed = self.client.get("/billing/history/").context["invoices"][0]
+        self.assertEqual(listed.pk, invoice.pk)
+        self.assertEqual(listed.item_count, 2)
+
+    def test_history_counts_a_batch_split_as_one_item(self):
+        add_stock(
+            product=self.product,
+            batch_no="EARLY",
+            expiry_date=date(2026, 11, 1),
+            qty_pieces=50,
+            mrp=self.product.mrp,
+        )
+        self.receive(batch_no="LATE", expiry=date(2027, 6, 1), packs=10)
+        invoice = self.sell(units=8, unit="strip")  # spans both batches
+        self.assertEqual(invoice.lines.count(), 2)
+
+        self.client.force_login(self.user)
+        listed = self.client.get("/billing/history/").context["invoices"][0]
+        self.assertEqual(listed.item_count, 1)
+
     def test_discount_reduces_total(self):
         self.receive()
         invoice = self.sell(units=2, discount="5.00")

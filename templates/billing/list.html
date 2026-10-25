@@ -68,7 +68,7 @@
               {{ invoice.customer_name }}
               {% if invoice.customer_phone %}<div class="small muted">{{ invoice.customer_phone }}</div>{% endif %}
             </td>
-            <td class="num">{{ invoice.pieces }}</td>
+            <td class="num">{{ invoice.item_count }}</td>
             <td class="num"><strong>{{ invoice.total|money }}</strong></td>
             <td class="num">
               {% if invoice.balance_due > 0 %}
