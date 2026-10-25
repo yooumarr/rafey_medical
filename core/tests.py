@@ -51,6 +51,13 @@ class PageTests(TestCase):
         response = self.client.get("/billing/")
         self.assertContains(response, "Cancel bill")
 
+    def test_counter_asks_for_patient_details_up_front(self):
+        response = self.client.get("/billing/")
+        self.assertContains(response, "Patient name")
+        self.assertContains(response, "Patient phone")
+        self.assertContains(response, "Doctor name")
+        self.assertNotContains(response, "Customer details (optional)")
+
 
 class FilterTests(TestCase):
     def test_indian_money_format(self):

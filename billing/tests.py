@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from decimal import Decimal
 
@@ -40,6 +41,7 @@ class BillingTestCase(TestCase):
         )
 
     def sell(self, units=2, unit="strip", **kwargs):
+        kwargs.setdefault("customer_name", "Test Patient")
         return create_invoice(
             items=[
                 {
@@ -52,6 +54,39 @@ class BillingTestCase(TestCase):
             user=self.user,
             **kwargs,
         )
+
+    def test_patient_name_is_required(self):
+        self.receive()
+        with self.assertRaises(BillingError) as caught:
+            self.sell(units=1, customer_name="   ")
+        self.assertEqual(caught.exception.field, "patient_name")
+        self.assertEqual(Invoice.objects.count(), 0)
+        self.assertFalse(
+            StockMovement.objects.filter(reason=StockMovement.Reason.SALE).exists()
+        )
+
+    def test_counter_rejects_a_bill_without_a_patient_name(self):
+        self.receive()
+        self.client.force_login(self.user)
+        response = self.client.post(
+            "/billing/create/",
+            data=json.dumps(
+                {
+                    "customer_name": "",
+                    "items": [
+                        {
+                            "product_id": self.product.pk,
+                            "sold_unit": "strip",
+                            "units_sold": 1,
+                        }
+                    ],
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["field"], "patient_name")
+        self.assertEqual(Invoice.objects.count(), 0)
 
     def test_sale_deducts_stock_and_totals(self):
         batch = self.receive(packs=10)  # 1000 pieces

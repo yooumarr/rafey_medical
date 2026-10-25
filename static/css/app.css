@@ -727,6 +727,64 @@ table.table {
   gap: 16px;
 }
 
+/* Patient / doctor strip above the search box. Always open: the patient
+   name is required, so it must never be hidden behind a toggle. */
+.patient-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.patient-card__row {
+  display: grid;
+  grid-template-columns: 1.1fr 1.5fr 0.9fr;
+  gap: 12px;
+}
+
+.patient-card__row--doctor {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.patient-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.patient-field > span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.patient-field em {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.patient-field--required > span::after {
+  content: " *";
+  color: var(--danger);
+}
+
+.patient-card__error {
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .patient-card__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .search {
   position: relative;
 }

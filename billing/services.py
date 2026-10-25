@@ -170,6 +170,13 @@ def create_invoice(
     if not items:
         raise BillingError("Add at least one item to the bill.")
 
+    customer_name = (customer_name or "").strip()
+    if not customer_name:
+        raise BillingError(
+            "Enter the patient name before completing the bill.",
+            field="patient_name",
+        )
+
     today = timezone.localdate()
     invoice = Invoice.objects.create(
         fy=fiscal_year(today),
@@ -185,7 +192,7 @@ def create_invoice(
         address=customer_address,
     )
     invoice.customer = customer
-    invoice.customer_name = customer.name if customer else (customer_name.strip() or "Walk-in")
+    invoice.customer_name = customer.name if customer else customer_name
     invoice.customer_phone = (customer.phone if customer else customer_phone).strip()
     invoice.customer_address = (
         (customer.address if customer and customer.address else customer_address) or ""

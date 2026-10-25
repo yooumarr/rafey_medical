@@ -16,6 +16,32 @@
 
 <div class="counter" x-data="billingCounter" x-cloak>
   <section class="counter__main">
+    <section class="patient-card" aria-label="Patient and doctor details">
+      <div class="patient-card__row">
+        <label class="patient-field patient-field--required">
+          <span>Patient name</span>
+          <input id="customer_name" x-ref="patientName" type="text" x-model="customerName"
+                 @input="nameError = ''" placeholder="Patient's full name" autocomplete="off">
+        </label>
+        <label class="patient-field">
+          <span>Address <em>(optional)</em></span>
+          <input id="customer_address" type="text" x-model="customerAddress" autocomplete="off">
+        </label>
+        <label class="patient-field">
+          <span>Patient phone <em>(optional)</em></span>
+          <input id="customer_phone" type="tel" x-model="customerPhone" inputmode="tel" autocomplete="off">
+        </label>
+      </div>
+      <div class="patient-card__row patient-card__row--doctor">
+        <label class="patient-field">
+          <span>Doctor name <em>(optional)</em></span>
+          <input id="prescriber_name" type="text" x-model="prescriberName"
+                 placeholder="Prescribing doctor" autocomplete="off">
+        </label>
+      </div>
+      <p class="patient-card__error" x-show="nameError" x-text="nameError" x-cloak></p>
+    </section>
+
     <div class="search">
       <span class="search__icon">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -166,32 +192,6 @@
       <p class="small muted" style="margin-top:12px;text-align:center;">
         Every sale is recorded, whether or not a copy is printed.
       </p>
-    </div>
-
-    <div class="summary-card">
-      <button class="details-toggle" type="button" @click="showCustomer = !showCustomer">
-        <span>Customer details (optional)</span>
-        <span x-text="showCustomer ? '−' : '+'"></span>
-      </button>
-
-      <div x-show="showCustomer" x-cloak style="margin-top:14px;">
-        <div class="field">
-          <label for="customer_name">Patient / Customer name</label>
-          <input id="customer_name" type="text" x-model="customerName" placeholder="Walk-in">
-        </div>
-        <div class="field">
-          <label for="customer_address">Address</label>
-          <input id="customer_address" type="text" x-model="customerAddress">
-        </div>
-        <div class="field">
-          <label for="prescriber_name">Prescribed by doctor</label>
-          <input id="prescriber_name" type="text" x-model="prescriberName" placeholder="Optional">
-        </div>
-        <div class="field" style="margin-bottom:0;">
-          <label for="customer_phone">Phone</label>
-          <input id="customer_phone" type="tel" x-model="customerPhone" placeholder="For the debt ledger">
-        </div>
-      </div>
     </div>
   </aside>
 </div>

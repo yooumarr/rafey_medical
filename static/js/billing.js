@@ -11,7 +11,7 @@ document.addEventListener("alpine:init", () => {
     customerPhone: "",
     customerAddress: "",
     prescriberName: "",
-    showCustomer: false,
+    nameError: "",
     notes: "",
     paid: "",
     paidEdited: false,
@@ -176,7 +176,7 @@ document.addEventListener("alpine:init", () => {
       this.customerPhone = "";
       this.customerAddress = "";
       this.prescriberName = "";
-      this.showCustomer = false;
+      this.nameError = "";
       this.notes = "";
       this.paid = "";
       this.paidEdited = false;
@@ -201,6 +201,7 @@ document.addEventListener("alpine:init", () => {
     async submit(printed) {
       if (this.saving) return;
       this.error = "";
+      this.nameError = "";
       if (!this.items.length) {
         this.error = "Add at least one item to the bill.";
         return;
@@ -208,6 +209,11 @@ document.addEventListener("alpine:init", () => {
       const over = this.items.find((line) => this.overStock(line));
       if (over) {
         this.error = `Not enough stock for ${over.product.display_name}.`;
+        return;
+      }
+      if (!this.customerName.trim()) {
+        this.nameError = "Enter the patient name before completing the bill.";
+        this.$nextTick(() => this.$refs.patientName && this.$refs.patientName.focus());
         return;
       }
       if (this.paidEdited && this.paidAmount() > this.total()) {
@@ -252,7 +258,14 @@ document.addEventListener("alpine:init", () => {
         });
         const data = await response.json();
         if (!response.ok || !data.ok) {
-          this.error = data.error || "Could not save the bill.";
+          if (data.field === "patient_name") {
+            this.nameError = data.error;
+            this.$nextTick(
+              () => this.$refs.patientName && this.$refs.patientName.focus()
+            );
+          } else {
+            this.error = data.error || "Could not save the bill.";
+          }
           this.saving = false;
           return;
         }
