@@ -22,74 +22,142 @@
   <div class="stat">
     <div class="stat__label">Customers owing</div>
     <div class="stat__value">{{ debtors }}</div>
-    <div class="stat__meta">Open an account below</div>
+    <div class="stat__meta">Of {{ customer_count }} customer{{ customer_count|pluralize }} in the ledger</div>
   </div>
 </div>
 
-<div class="card">
-  <div class="card__head">
-    <span class="card__title">Customers</span>
+<div class="card" style="margin-bottom:20px;">
+  <div class="card__body" style="padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
     <form method="get" class="inline-actions" style="margin:0;">
-      <input type="text" name="q" value="{{ query }}" placeholder="Name or phone…" style="width:240px;">
+      <input type="text" name="q" value="{{ query }}" placeholder="Search name or phone…" style="width:260px;">
       <button class="btn btn--ghost btn--sm" type="submit">Search</button>
       {% if query %}<a class="btn btn--ghost btn--sm" href="{% url 'ledger:list' %}">Clear</a>{% endif %}
     </form>
+    <span class="small muted">Search filters both tables</span>
+  </div>
+</div>
+
+<div class="grid-two">
+  <div class="card">
+    <div class="card__head">
+      <span class="card__title">Customers</span>
+      <span class="small muted">{{ customer_count }} in the ledger</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Customer</th>
+            <th class="num">Outstanding</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in customers %}
+            <tr>
+              <td>
+                <strong>{{ row.name }}</strong>
+                {% if row.phone %}<div class="small muted">{{ row.phone }}</div>{% endif %}
+              </td>
+              <td class="num">
+                {% if row.balance > 0 %}
+                  <span style="color:var(--warn);">{{ row.balance|money }}</span>
+                {% elif row.balance < 0 %}
+                  <span class="badge badge--ok">Advance</span>
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+              <td class="num">
+                <a class="btn btn--ghost btn--sm" href="{% url 'ledger:detail' row.pk %}">Open</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="3">
+                <div class="empty">
+                  <div class="empty__title">
+                    {% if query %}No customer matches “{{ query }}”{% else %}No customers yet{% endif %}
+                  </div>
+                  <div>
+                    {% if query %}
+                      Check the spelling or the phone number and try again.
+                    {% else %}
+                      <a href="{% url 'ledger:customer_create' %}">Add a customer</a> from the old notebook to start their account.
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 
-  <div class="table-wrap">
-    <table class="table">
-      <thead>
-        <tr>
-          <th>Customer</th>
-          <th>Last entry</th>
-          <th class="num">Entries</th>
-          <th class="num">Outstanding</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in rows %}
+  <div class="card">
+    <div class="card__head">
+      <span class="card__title">History</span>
+      <span class="small muted">
+        {% if query %}Matching accounts{% else %}Accounts with money owed{% endif %}
+      </span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
           <tr>
-            <td>
-              <a href="{% url 'ledger:detail' row.pk %}"><strong>{{ row.name }}</strong></a>
-              {% if row.phone %}<div class="small muted">{{ row.phone }}</div>{% endif %}
-            </td>
-            <td class="small nowrap">
-              {% if row.last_entry %}{{ row.last_entry|date:"j M Y" }}{% else %}<span class="muted">—</span>{% endif %}
-            </td>
-            <td class="num">{{ row.entry_count }}</td>
-            <td class="num">
-              {% if row.balance > 0 %}
-                <strong style="color:var(--warn);">{{ row.balance|money }}</strong>
-              {% elif row.balance < 0 %}
-                <span class="badge badge--ok">Advance {{ row.balance|money }}</span>
-              {% else %}
-                <span class="muted">Settled</span>
-              {% endif %}
-            </td>
-            <td class="num"><a class="small" href="{% url 'ledger:detail' row.pk %}">Open</a></td>
+            <th>Customer</th>
+            <th>Last entry</th>
+            <th class="num">Entries</th>
+            <th class="num">Outstanding</th>
+            <th></th>
           </tr>
-        {% empty %}
-          <tr>
-            <td colspan="5">
-              <div class="empty">
-                <div class="empty__title">
-                  {% if query %}No customer matches “{{ query }}”{% else %}Nobody owes money right now{% endif %}
-                </div>
-                {% if query %}
-                  <div>Check the spelling or the phone number and try again.</div>
+        </thead>
+        <tbody>
+          {% for row in history %}
+            <tr>
+              <td>
+                <a href="{% url 'ledger:detail' row.pk %}"><strong>{{ row.name }}</strong></a>
+                {% if row.phone %}<div class="small muted">{{ row.phone }}</div>{% endif %}
+              </td>
+              <td class="small nowrap">
+                {% if row.last_entry %}{{ row.last_entry|date:"j M Y" }}{% else %}<span class="muted">—</span>{% endif %}
+              </td>
+              <td class="num">{{ row.entry_count }}</td>
+              <td class="num">
+                {% if row.balance > 0 %}
+                  <strong style="color:var(--warn);">{{ row.balance|money }}</strong>
+                {% elif row.balance < 0 %}
+                  <span class="badge badge--ok">Advance {{ row.balance|money }}</span>
                 {% else %}
-                  <div>
-                    Search for a customer (even one with no debt) to record a payment,
-                    or <a href="{% url 'ledger:customer_create' %}">add a customer</a> from the old notebook.
-                  </div>
+                  <span class="muted">Settled</span>
                 {% endif %}
-              </div>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+              </td>
+              <td class="num"><a class="small" href="{% url 'ledger:detail' row.pk %}">Open</a></td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5">
+                <div class="empty">
+                  <div class="empty__title">
+                    {% if query %}No history matches “{{ query }}”{% else %}Nobody owes money right now{% endif %}
+                  </div>
+                  <div>
+                    {% if query %}
+                      Try another name or phone number.
+                    {% else %}
+                      Unpaid bills will appear here automatically.
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 {% endblock %}

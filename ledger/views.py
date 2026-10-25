@@ -41,23 +41,20 @@ def _customers_with_balance():
 @login_required
 def ledger_list(request):
     query = request.GET.get("q", "").strip()
-    customers = _customers_with_balance()
+    base = _customers_with_balance()
 
+    matches = base
     if query:
-        customers = customers.filter(
-            Q(name__icontains=query) | Q(phone__icontains=query)
-        )
-    else:
-        # Without a search only show people who actually owe something.
-        customers = customers.filter(balance__gt=0)
+        matches = base.filter(Q(name__icontains=query) | Q(phone__icontains=query))
 
-    rows = list(customers.order_by("-balance", "name")[:500])
+    # The directory lists every customer; the history lists accounts with a
+    # balance (or the matching accounts while a search is active).
+    directory = list(matches.order_by("name")[:500])
+    history_source = matches if query else base.filter(balance__gt=0)
+    history = list(history_source.order_by("-balance", "name")[:500])
+
     # The headline figure is shop-wide, even while a search is active.
-    owing = list(
-        _customers_with_balance()
-        .filter(balance__gt=0)
-        .values_list("balance", flat=True)
-    )
+    owing = list(base.filter(balance__gt=0).values_list("balance", flat=True))
     outstanding = sum(owing, Decimal("0.00"))
     debtors = len(owing)
 
@@ -65,7 +62,9 @@ def ledger_list(request):
         request,
         "ledger/list.html",
         {
-            "rows": rows,
+            "customers": directory,
+            "history": history,
+            "customer_count": base.count(),
             "query": query,
             "outstanding": outstanding,
             "debtors": debtors,

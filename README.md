@@ -29,6 +29,9 @@ Billing module (phase 1):
 
 Debt ledger (phase 2):
 
+* **Customers and history** — one page with a customer directory (each row has an
+  **Open** button) beside the history of accounts that still owe money. The search box
+  filters both tables.
 * **Automatic** — completing a bill with a balance posts one debit (the unpaid amount)
   to that customer's account. Fully paid bills write nothing.
 * **Payments** — record cash/UPI against a customer; each payment gets a receipt number

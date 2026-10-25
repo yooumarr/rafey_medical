@@ -249,23 +249,37 @@ class LedgerTestCase(TestCase):
     def test_ledger_pages_need_a_login(self):
         self.assertEqual(self.client.get("/ledger/").status_code, 302)
 
-    def test_ledger_list_shows_only_outstanding_accounts(self):
+    def test_ledger_list_separates_the_directory_from_the_history(self):
         owing = self.sell(units=2)
         self.sell(units=1, paid=Decimal("100.00"), name="Paid Customer")
         self.client.force_login(self.user)
 
         response = self.client.get("/ledger/")
-        names = [row.name for row in response.context["rows"]]
-        self.assertIn(owing.customer.name, names)
-        self.assertNotIn("Paid Customer", names)
+        customer_names = [row.name for row in response.context["customers"]]
+        history_names = [row.name for row in response.context["history"]]
+
+        # The directory lists every customer, settled or not.
+        self.assertIn(owing.customer.name, customer_names)
+        self.assertIn("Paid Customer", customer_names)
+        # The history only lists accounts that still owe money.
+        self.assertIn(owing.customer.name, history_names)
+        self.assertNotIn("Paid Customer", history_names)
+
         self.assertEqual(response.context["outstanding"], Decimal("200.00"))
+        self.assertEqual(response.context["customer_count"], 2)
 
     def test_search_finds_a_customer_with_no_debt(self):
         customer = Customer.objects.create(name="New Customer", phone="9999999999")
         self.client.force_login(self.user)
 
         response = self.client.get("/ledger/", {"q": "9999"})
-        self.assertEqual([row.pk for row in response.context["rows"]], [customer.pk])
+
+        self.assertEqual(
+            [row.pk for row in response.context["customers"]], [customer.pk]
+        )
+        self.assertEqual(
+            [row.pk for row in response.context["history"]], [customer.pk]
+        )
 
     def test_payment_form_records_a_receipt(self):
         invoice = self.sell(units=2)
