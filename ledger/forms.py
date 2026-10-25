@@ -22,9 +22,10 @@ class CustomerForm(forms.ModelForm):
 
     def clean_name(self):
         name = self.cleaned_data["name"].strip()
-        if Customer.objects.filter(name__iexact=name).exists():
+        existing = Customer.objects.filter(name__iexact=name).first()
+        if existing and existing.ledger_account:
             raise forms.ValidationError(
-                "A customer with this name already exists — search the ledger for them."
+                "This customer is already in the ledger — search for them above."
             )
         return name
 

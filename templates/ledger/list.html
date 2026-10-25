@@ -22,7 +22,7 @@
   <div class="stat">
     <div class="stat__label">Customers owing</div>
     <div class="stat__value">{{ debtors }}</div>
-    <div class="stat__meta">Of {{ customer_count }} customer{{ customer_count|pluralize }} in the ledger</div>
+    <div class="stat__meta">{{ customer_count }} customer{{ customer_count|pluralize }} added in the ledger</div>
   </div>
 </div>
 
@@ -41,7 +41,7 @@
   <div class="card">
     <div class="card__head">
       <span class="card__title">Customers</span>
-      <span class="small muted">{{ customer_count }} in the ledger</span>
+      <span class="small muted">{{ customer_count }} added here</span>
     </div>
 
     <div class="table-wrap">
@@ -84,7 +84,7 @@
                     {% if query %}
                       Check the spelling or the phone number and try again.
                     {% else %}
-                      <a href="{% url 'ledger:customer_create' %}">Add a customer</a> from the old notebook to start their account.
+                      Only people you add with <a href="{% url 'ledger:customer_create' %}">Add customer</a> appear here.
                     {% endif %}
                   </div>
                 </div>

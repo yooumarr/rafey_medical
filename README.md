@@ -29,9 +29,9 @@ Billing module (phase 1):
 
 Debt ledger (phase 2):
 
-* **Customers and history** — one page with a customer directory (each row has an
-  **Open** button) beside the history of accounts that still owe money. The search box
-  filters both tables.
+* **Customers and history** — one page with a customer directory (people you add with
+  **Add customer**, each row has an **Open** button) beside the history of accounts that
+  still owe money. The search box filters both tables.
 * **Automatic** — completing a bill with a balance posts one debit (the unpaid amount)
   to that customer's account. Fully paid bills write nothing.
 * **Payments** — record cash/UPI against a customer; each payment gets a receipt number
@@ -97,7 +97,7 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-57 tests cover the rules that must never break: stock deduction, FEFO splitting,
+58 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
 ledger (unpaid bills posting, void reversal, receipts, running balance, append-only).

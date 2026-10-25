@@ -42,15 +42,24 @@ def _customers_with_balance():
 def ledger_list(request):
     query = request.GET.get("q", "").strip()
     base = _customers_with_balance()
+    ledger_accounts = base.filter(ledger_account=True)
 
-    matches = base
+    # The directory only shows people staff added from this page. Billing
+    # creates a Customer for every named sale; those must not clutter it.
+    directory_source = ledger_accounts
     if query:
-        matches = base.filter(Q(name__icontains=query) | Q(phone__icontains=query))
+        directory_source = ledger_accounts.filter(
+            Q(name__icontains=query) | Q(phone__icontains=query)
+        )
+    directory = list(directory_source.order_by("name")[:500])
 
-    # The directory lists every customer; the history lists accounts with a
-    # balance (or the matching accounts while a search is active).
-    directory = list(matches.order_by("name")[:500])
-    history_source = matches if query else base.filter(balance__gt=0)
+    # History always shows the real money owed, whoever the bill was made for.
+    if query:
+        history_source = base.filter(
+            Q(name__icontains=query) | Q(phone__icontains=query)
+        )
+    else:
+        history_source = base.filter(balance__gt=0)
     history = list(history_source.order_by("-balance", "name")[:500])
 
     # The headline figure is shop-wide, even while a search is active.
@@ -64,7 +73,7 @@ def ledger_list(request):
         {
             "customers": directory,
             "history": history,
-            "customer_count": base.count(),
+            "customer_count": ledger_accounts.count(),
             "query": query,
             "outstanding": outstanding,
             "debtors": debtors,
@@ -76,7 +85,26 @@ def ledger_list(request):
 def customer_create(request):
     form = CustomerForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        customer = form.save()
+        name = form.cleaned_data["name"]
+        existing = Customer.objects.filter(name__iexact=name).first()
+        if existing is not None:
+            # Billing already knows this person: give them a ledger account
+            # instead of creating a duplicate row.
+            existing.ledger_account = True
+            changed = ["ledger_account", "updated_at"]
+            if form.cleaned_data["phone"] and not existing.phone:
+                existing.phone = form.cleaned_data["phone"]
+                changed.append("phone")
+            if form.cleaned_data["address"] and not existing.address:
+                existing.address = form.cleaned_data["address"]
+                changed.append("address")
+            existing.save(update_fields=changed)
+            messages.success(request, f"{existing.name} added to the ledger.")
+            return redirect("ledger:detail", pk=existing.pk)
+
+        customer = form.save(commit=False)
+        customer.ledger_account = True
+        customer.save()
         messages.success(
             request,
             f"{customer.name} added. Record their old balance or first payment below.",

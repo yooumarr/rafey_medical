@@ -22,6 +22,13 @@ class Customer(TimeStampedModel):
     phone = models.CharField(max_length=20, blank=True, db_index=True)
     address = models.TextField(blank=True)
     notes = models.CharField(max_length=200, blank=True)
+    # Only customers added from the ledger page appear in its customer list.
+    # Billing creates a Customer for every named sale, and those must not clutter it.
+    ledger_account = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="Added to the debt ledger from the ledger page.",
+    )
 
     class Meta:
         ordering = ["name"]

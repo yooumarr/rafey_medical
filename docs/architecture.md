@@ -262,6 +262,9 @@ Corrections: a wrong entry is reversed by a new entry referencing it
 
 **Built in v1** (`ledger/`): `LedgerEntry` hangs off `billing.Customer` rather than a
 separate `Party`, and the entry types are `bill`, `payment`, `void` and `adjustment`.
+`Customer.ledger_account` marks the people deliberately added from the ledger page;
+billing still creates a `Customer` for every named sale, but those do not appear in
+the ledger's customer list (they do appear in History if they owe money).
 Unpaid bills post their balance automatically when finalised; voiding posts a
 reversing credit; a payment credits the account and gets a receipt number. Payments
 and adjustments are typed by staff and can be edited or deleted (the old values go to
