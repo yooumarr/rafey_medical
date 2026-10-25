@@ -443,6 +443,97 @@ class LedgerTestCase(TestCase):
 
         self.assertRedirects(response, f"/ledger/{customer.pk}/")
 
+    def test_account_page_has_receive_payment_instead_of_print_statement(self):
+        invoice = self.sell(units=1)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{invoice.customer.pk}/")
+
+        self.assertContains(response, "Receive payment")
+        self.assertNotContains(response, "Print statement")
+
+    def test_receive_payment_clears_the_balance(self):
+        invoice = self.sell(units=2)
+        customer = invoice.customer
+        self.client.force_login(self.user)
+
+        response = self.client.post(f"/ledger/{customer.pk}/receive/", {"print": "0"})
+
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
+        payment = LedgerEntry.objects.get(kind=LedgerEntry.Kind.PAYMENT)
+        self.assertEqual(payment.credit, Decimal("200.00"))
+        self.assertTrue(payment.reference.startswith("RCPT-"))
+        self.assertEqual(balance_for(customer), Decimal("0.00"))
+
+    def test_receive_payment_and_print_opens_the_receipt(self):
+        invoice = self.sell(units=2)
+        customer = invoice.customer
+        self.client.force_login(self.user)
+
+        response = self.client.post(f"/ledger/{customer.pk}/receive/", {"print": "1"})
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(f"/ledger/{customer.pk}/receipt/", response.url)
+        receipt = self.client.get(response.url)
+        self.assertContains(receipt, "Payment receipt")
+        self.assertContains(receipt, "200.00")
+
+    def test_clear_record_needs_the_current_password(self):
+        invoice = self.sell(units=2)
+        customer = invoice.customer
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/receive/",
+            {"print": "0", "clear_record": "on", "password": "wrong"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["show_payment_modal"])
+        self.assertIn("password", response.context["payment_form"].errors)
+        self.assertEqual(balance_for(customer), Decimal("200.00"))
+        self.assertFalse(
+            LedgerEntry.objects.filter(kind=LedgerEntry.Kind.PAYMENT).exists()
+        )
+
+    def test_clear_record_wipes_every_entry_after_payment(self):
+        invoice = self.sell(units=2)
+        customer = invoice.customer
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/receive/",
+            {"print": "0", "clear_record": "on", "password": "x"},
+        )
+
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
+        self.assertEqual(balance_for(customer), Decimal("0.00"))
+        self.assertFalse(LedgerEntry.objects.filter(customer=customer).exists())
+        # The bill and the payment it settled are both kept in the audit trail.
+        self.assertEqual(
+            LedgerEntryChange.objects.filter(
+                customer=customer, action=LedgerEntryChange.Action.DELETE
+            ).count(),
+            2,
+        )
+
+    def test_receiving_when_nothing_is_owed_does_nothing(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.post(f"/ledger/{customer.pk}/receive/", {"print": "0"})
+
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
+        self.assertFalse(LedgerEntry.objects.exists())
+
+    def test_receipt_rejects_a_bad_token(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/receipt/?t=nonsense")
+
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
+
     def test_add_customer_opens_their_account(self):
         self.client.force_login(self.user)
 

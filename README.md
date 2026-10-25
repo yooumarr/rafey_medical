@@ -41,8 +41,12 @@ Debt ledger (phase 2):
 * **Advance received** — some customers pay before buying and then keep taking medicines.
   Their account shows the amount still held by the shop, with an **Edit** button to set
   it or reduce it as the advance is used.
-* **Statement** — printable A4 statement with every bill, manual entry and a running
-  balance.
+* **Receive payment** — the account's main button opens a pop-up showing the amount owed
+  and takes the whole balance. **Accept payment and print** records it and opens an A5
+  receipt; **Accept payment without print** just records it. Ticking **Clear record
+  (entries)** wipes the account history after the payment and needs the logged-in user's
+  password; wiped lines stay in the audit trail.
+* **Statement** — printable A4 statement, still available from the account history header.
 * **Voiding a bill** adds a reversing credit on the account, so the debt disappears with
   the stock reversal; the original debit stays in history.
 * **Corrections** — a manual entry can be edited or deleted if it was typed wrong. Every
@@ -102,7 +106,7 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-66 tests cover the rules that must never break: stock deduction, FEFO splitting,
+73 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
 ledger (unpaid bills posting, void reversal, advances, running balance, append-only).

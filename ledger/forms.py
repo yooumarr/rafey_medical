@@ -131,3 +131,38 @@ class EntryCreateForm(forms.Form):
 
     def clean_note(self):
         return self.cleaned_data["note"].strip()
+
+
+class ReceivePaymentForm(forms.Form):
+    """Take the whole outstanding balance, optionally wiping the account."""
+
+    clear_record = forms.BooleanField(
+        label="Clear record (entries)",
+        required=False,
+        widget=forms.CheckboxInput(attrs={"x-model": "clearRecord"}),
+    )
+    password = forms.CharField(
+        label="Your password",
+        required=False,
+        widget=forms.PasswordInput(
+            attrs={
+                "autocomplete": "current-password",
+                "placeholder": "Your login password",
+                "x-bind:required": "clearRecord",
+            }
+        ),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        data = super().clean()
+        if data.get("clear_record"):
+            password = data.get("password") or ""
+            if not password:
+                self.add_error("password", "Enter your password to clear the record.")
+            elif self.user is None or not self.user.check_password(password):
+                self.add_error("password", "That password is not correct.")
+        return data

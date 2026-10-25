@@ -5,6 +5,12 @@
 {% block breadcrumb %}Debt ledger{% endblock %}
 
 {% block content %}
+<div
+  x-data="{
+    payOpen: {% if show_payment_modal %}true{% else %}false{% endif %},
+    clearRecord: {% if payment_form.clear_record.value %}true{% else %}false{% endif %}
+  }"
+>
 <div class="page-head">
   <div>
     <h1 class="page-title">{{ customer.name }}</h1>
@@ -18,10 +24,10 @@
   <div class="inline-actions" style="margin:0;">
     <a class="btn btn--ghost" href="{% url 'ledger:customer_edit' customer.pk %}">Edit customer</a>
     <a class="btn btn--ghost" href="{% url 'ledger:list' %}">Back to ledger</a>
-    <a class="btn btn--primary" href="{% url 'ledger:statement' customer.pk %}?print=1">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>
-      Print statement
-    </a>
+    <button class="btn btn--primary" type="button" @click="payOpen = true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
+      Receive payment
+    </button>
   </div>
 </div>
 
@@ -53,7 +59,10 @@
 <div class="card" x-data="{ adding: {{ show_entry_form|yesno:'true,false' }} }">
   <div class="card__head">
     <span class="card__title">Account history</span>
-    <span class="small muted">{{ rows|length }} entr{{ rows|length|pluralize:"y,ies" }}</span>
+    <span class="small muted">
+      {{ rows|length }} entr{{ rows|length|pluralize:"y,ies" }} ·
+      <a href="{% url 'ledger:statement' customer.pk %}">Statement</a>
+    </span>
   </div>
 
   <div class="table-wrap">
@@ -177,5 +186,63 @@
   >
     {% csrf_token %}
   </form>
+</div>
+
+<div class="modal" x-show="payOpen" x-cloak @keydown.escape.window="payOpen = false">
+  <div class="modal__scrim" @click="payOpen = false"></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="receive-title">
+    <div class="modal__head">
+      <h2 class="modal__title" id="receive-title">Receive payment</h2>
+      <button class="modal__close" type="button" @click="payOpen = false" aria-label="Close">
+        &times;
+      </button>
+    </div>
+
+    <p class="small muted" style="margin:0 0 14px;">{{ customer.name }}</p>
+
+    {% if closing > 0 %}
+      <div class="modal__amount">{{ closing|money }}</div>
+      <div class="small muted" style="margin-bottom:18px;">Amount owed</div>
+
+      <form method="post" action="{% url 'ledger:receive_payment' customer.pk %}">
+        {% csrf_token %}
+
+        <label class="modal__check">
+          {{ payment_form.clear_record }}
+          <span>{{ payment_form.clear_record.label }}</span>
+        </label>
+        <p class="small muted" style="margin:5px 0 14px 26px;">
+          Deletes every entry on this account. Enter your password to confirm.
+        </p>
+
+        <div x-show="clearRecord" x-cloak style="margin-bottom:4px;">
+          <label for="{{ payment_form.password.id_for_label }}" class="modal__label">
+            {{ payment_form.password.label }}
+          </label>
+          {{ payment_form.password }}
+          {% for error in payment_form.password.errors %}
+            <span class="field__error">{{ error }}</span>
+          {% endfor %}
+        </div>
+
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" @click="payOpen = false">Cancel</button>
+          <button type="submit" class="btn btn--ghost" name="print" value="0">
+            Accept payment without print
+          </button>
+          <button type="submit" class="btn btn--primary" name="print" value="1">
+            Accept payment and print
+          </button>
+        </div>
+      </form>
+    {% else %}
+      <div class="modal__amount">₹0.00</div>
+      <div class="small muted" style="margin-bottom:18px;">Nothing is owed on this account.</div>
+      <div class="modal__actions">
+        <button type="button" class="btn btn--ghost" @click="payOpen = false">Close</button>
+      </div>
+    {% endif %}
+  </div>
+</div>
 </div>
 {% endblock %}

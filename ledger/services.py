@@ -263,3 +263,28 @@ def delete_entry(entry: LedgerEntry, *, user=None) -> None:
         changed_by=user,
     )
     LedgerEntry.objects.filter(pk=entry.pk).delete()
+
+
+# ---------------------------------------------------------------------------
+# Clearing a settled account
+# ---------------------------------------------------------------------------
+@transaction.atomic
+def clear_entries(customer, *, user=None) -> int:
+    """Delete every entry on an account, keeping each one in the audit log.
+
+    Used after a payment when staff tick "Clear record". Returning the customer
+    to a zero balance with no history is deliberate; the audit rows preserve
+    what was wiped.
+    """
+    entries = list(customer.ledger_entries.select_for_update())
+    for entry in entries:
+        LedgerEntryChange.objects.create(
+            customer_id=customer.pk,
+            entry_id=entry.pk,
+            entry_kind=entry.kind,
+            action=LedgerEntryChange.Action.DELETE,
+            before=_snapshot(entry),
+            changed_by=user,
+        )
+    LedgerEntry.objects.filter(pk__in=[entry.pk for entry in entries]).delete()
+    return len(entries)

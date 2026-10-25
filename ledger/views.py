@@ -2,26 +2,40 @@
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core import signing
+from django.core.signing import BadSignature, SignatureExpired
+from django.db import transaction
 from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from billing.models import Customer
 from core.aggregates import ZERO_MONEY
 
-from .forms import AdvanceForm, CustomerForm, EntryCreateForm, EntryEditForm
+from .forms import (
+    AdvanceForm,
+    CustomerForm,
+    EntryCreateForm,
+    EntryEditForm,
+    ReceivePaymentForm,
+)
 from .models import LedgerEntry
 from .services import (
     LedgerError,
     balance_for,
+    clear_entries,
     delete_entry,
     record_adjustment,
+    record_payment,
     statement_rows,
     update_entry,
 )
@@ -132,7 +146,14 @@ def ledger_detail(request, pk: int):
     return render(request, "ledger/detail.html", _detail_context(customer))
 
 
-def _detail_context(customer, *, entry_form=None, show_entry_form=False):
+def _detail_context(
+    customer,
+    *,
+    entry_form=None,
+    show_entry_form=False,
+    payment_form=None,
+    show_payment_modal=False,
+):
     rows = statement_rows(customer)
     return {
         "customer": customer,
@@ -142,6 +163,8 @@ def _detail_context(customer, *, entry_form=None, show_entry_form=False):
         "entry_form": entry_form
         or EntryCreateForm(initial={"entry_date": timezone.localdate()}),
         "show_entry_form": show_entry_form,
+        "payment_form": payment_form or ReceivePaymentForm(),
+        "show_payment_modal": show_payment_modal,
     }
 
 
@@ -201,6 +224,100 @@ def entry_create(request, pk: int):
         request,
         "ledger/detail.html",
         _detail_context(customer, entry_form=form, show_entry_form=True),
+    )
+
+
+RECEIPT_SALT = "ledger-payment-receipt"
+
+
+@login_required
+@require_POST
+def receive_payment(request, pk: int):
+    customer = get_object_or_404(Customer, pk=pk)
+    form = ReceivePaymentForm(request.POST, user=request.user)
+    if not form.is_valid():
+        return render(
+            request,
+            "ledger/detail.html",
+            _detail_context(
+                customer,
+                payment_form=form,
+                show_payment_modal=True,
+            ),
+        )
+
+    clear_record = form.cleaned_data["clear_record"]
+    wants_print = request.POST.get("print") == "1"
+
+    with transaction.atomic():
+        customer = Customer.objects.select_for_update().get(pk=customer.pk)
+        amount = balance_for(customer)
+        if amount <= 0:
+            messages.error(request, "There is nothing to receive on this account.")
+            return redirect("ledger:detail", pk=customer.pk)
+
+        payment = record_payment(
+            customer,
+            amount,
+            user=request.user,
+            note="Payment received",
+        )
+        if clear_record:
+            clear_entries(customer, user=request.user)
+
+    if clear_record:
+        messages.success(
+            request,
+            f"₹{amount:.2f} received from {customer.name}. The account record was cleared.",
+        )
+    else:
+        messages.success(request, f"₹{amount:.2f} received from {customer.name}.")
+
+    if not wants_print:
+        return redirect("ledger:detail", pk=customer.pk)
+
+    token = signing.dumps(
+        {
+            "customer": customer.pk,
+            "amount": str(amount),
+            "reference": payment.reference,
+            "cleared": clear_record,
+            "date": timezone.localdate().isoformat(),
+        },
+        salt=RECEIPT_SALT,
+    )
+    receipt_url = reverse("ledger:payment_receipt", args=[customer.pk])
+    return redirect(f"{receipt_url}?t={quote(token)}")
+
+
+@login_required
+def payment_receipt(request, pk: int):
+    customer = get_object_or_404(Customer, pk=pk)
+    try:
+        receipt = signing.loads(
+            request.GET.get("t", ""), salt=RECEIPT_SALT, max_age=86400
+        )
+    except (BadSignature, SignatureExpired):
+        messages.error(
+            request,
+            "That receipt link has expired. The payment itself is already recorded.",
+        )
+        return redirect("ledger:detail", pk=customer.pk)
+
+    if int(receipt.get("customer", 0)) != customer.pk:
+        messages.error(request, "That receipt does not belong to this account.")
+        return redirect("ledger:detail", pk=customer.pk)
+
+    return render(
+        request,
+        "ledger/payment_receipt.html",
+        {
+            "customer": customer,
+            "amount": Decimal(receipt["amount"]),
+            "reference": receipt.get("reference", ""),
+            "cleared": bool(receipt.get("cleared")),
+            "paid_on": date.fromisoformat(receipt["date"]),
+        },
     )
 
 

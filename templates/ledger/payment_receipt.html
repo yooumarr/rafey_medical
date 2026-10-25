@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Payment receipt · {{ customer.name }}{% endblock %}
+{% block breadcrumb %}Payment receipt{% endblock %}
+
+{% block head %}
+<style>
+  @media print {
+    @page { size: A5; margin: 10mm; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="print-bar no-print">
+  <div class="inline-actions" style="margin:0;">
+    <a class="btn btn--ghost" href="{% url 'ledger:detail' customer.pk %}">Back to account</a>
+  </div>
+  <div class="inline-actions" style="margin:0;">
+    <button class="btn btn--primary" type="button" onclick="window.print()">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>
+      Print receipt
+    </button>
+  </div>
+</div>
+
+<article class="bill">
+  <div class="bill__top">
+    <div>
+      <div class="bill__shop">{{ shop.shop_name }}</div>
+      <div class="bill__shop-meta">
+        {% if shop.address %}{{ shop.address|linebreaksbr }}{% endif %}
+        {% if shop.phone %}<br>{{ shop.phone }}{% endif %}
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div class="bill__title">Payment receipt</div>
+      <div class="bill__number">{{ reference|default:"—" }}</div>
+      <div class="small muted" style="margin-top:6px;">{{ paid_on|date:"j M Y" }}</div>
+    </div>
+  </div>
+
+  <dl class="bill__meta">
+    <div><dt>Received from</dt><dd>{{ customer.name }}</dd></div>
+    {% if customer.phone %}<div><dt>Phone</dt><dd>{{ customer.phone }}</dd></div>{% endif %}
+  </dl>
+
+  <div class="bill__totals" style="margin-top:22px;">
+    <div class="bill__totals-inner">
+      <div class="bill__total-row bill__total-row--grand">
+        <span>Amount received</span>
+        <span>{{ amount|money }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="bill__words">
+    <strong>Amount in words:</strong> {{ amount|in_words }}
+  </div>
+
+  <div class="bill__words">
+    {% if cleared %}
+      <strong>Account cleared.</strong> All previous entries on this account were removed.
+    {% else %}
+      <strong>Balance after payment:</strong> {{ 0|money }}
+    {% endif %}
+  </div>
+
+  <footer class="bill__foot">
+    <div>
+      {% if shop.footer_note %}<div>{{ shop.footer_note|linebreaksbr }}</div>{% endif %}
+      <div class="small muted" style="margin-top:8px;">
+        Received by {{ request.user.get_full_name|default:request.user.username }}
+      </div>
+    </div>
+    <div class="bill__sign">For {{ shop.shop_name }}</div>
+  </footer>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.addEventListener("load", function () {
+    window.print();
+  });
+</script>
+{% endblock %}
