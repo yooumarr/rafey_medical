@@ -3,7 +3,7 @@
 
 {% block title %}New bill · Rafey Medical{% endblock %}
 {% block breadcrumb %}Counter{% endblock %}
-{% block head %}<script src="{% static 'js/billing.js' %}"></script>{% endblock %}
+{% block head %}<script src="{% static 'js/billing.js' %}?v={{ asset_version }}"></script>{% endblock %}
 
 {% block content %}
 <div class="page-head">
@@ -158,7 +158,7 @@
           Complete without print
         </button>
         <button class="btn btn--quiet btn--block" type="button"
-                @click="cancelBill()" x-show="hasDraft()" x-cloak>
+                @click="cancelBill()" :disabled="saving">
           Cancel bill
         </button>
       </div>

@@ -396,13 +396,13 @@ a:hover {
 .btn--quiet {
   background: transparent;
   border-color: transparent;
-  color: var(--ink-2);
+  color: var(--danger);
   font-weight: 550;
 }
 
 .btn--quiet:hover {
   background: var(--danger-soft);
-  color: var(--danger);
+  border-color: #fecaca;
 }
 
 .btn--block {
