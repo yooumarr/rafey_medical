@@ -398,6 +398,11 @@ def finalize(invoice: Invoice, *, user, printed: bool = False) -> Invoice:
             "updated_at",
         ]
     )
+
+    # Put any unpaid balance on the customer's debt book (no-op for walk-ins).
+    from ledger.services import post_bill
+
+    post_bill(invoice, user=user)
     return invoice
 
 
@@ -436,4 +441,8 @@ def void_invoice(invoice: Invoice, *, user, reason: str = "") -> Invoice:
     invoice.voided_at = timezone.now()
     invoice.void_reason = reason[:200]
     invoice.save(update_fields=["status", "voided_at", "void_reason", "updated_at"])
+
+    from ledger.services import reverse_bill
+
+    reverse_bill(invoice, user=user)
     return invoice

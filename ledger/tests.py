@@ -1,0 +1,273 @@
+"""The debt book must stay append-only and always add up."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from billing.models import Customer
+from billing.services import BillingError, create_invoice, void_invoice
+from catalog.models import Manufacturer, Product
+from core.models import fiscal_year
+from inventory.services import add_stock
+
+from .models import LedgerEntry
+from .services import (
+    LedgerError,
+    balance_for,
+    record_adjustment,
+    record_payment,
+    statement_rows,
+)
+
+
+class LedgerTestCase(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("owner", password="x")
+        self.manufacturer = Manufacturer.objects.create(name="Cipla")
+        self.product = Product.objects.create(
+            name="Amoxicillin",
+            strength="500 mg",
+            manufacturer=self.manufacturer,
+            form=Product.Form.CAPSULE,
+            pieces_per_strip=10,
+            strips_per_pack=10,
+            mrp=Decimal("100.00"),
+        )
+        add_stock(
+            product=self.product,
+            batch_no="B1",
+            expiry_date=date(2027, 8, 1),
+            qty_pieces=1000,
+            mrp=self.product.mrp,
+        )
+
+    def sell(self, units=2, paid=Decimal("0.00"), name="Rashid Ahmed"):
+        return create_invoice(
+            items=[
+                {"product_id": self.product.pk, "sold_unit": "strip", "units_sold": units}
+            ],
+            user=self.user,
+            customer_name=name,
+            amount_paid=paid,
+        )
+
+    # -- posted by billing ------------------------------------------------
+    def test_unpaid_bill_goes_on_the_customer_ledger(self):
+        invoice = self.sell(units=2, paid=Decimal("50.00"))
+
+        entry = LedgerEntry.objects.get()
+        self.assertEqual(entry.kind, LedgerEntry.Kind.BILL)
+        self.assertEqual(entry.invoice, invoice)
+        self.assertEqual(entry.customer, invoice.customer)
+        self.assertEqual(entry.debit, Decimal("150.00"))
+        self.assertEqual(entry.credit, Decimal("0.00"))
+        self.assertEqual(balance_for(invoice.customer), Decimal("150.00"))
+
+    def test_fully_paid_bill_writes_nothing(self):
+        self.sell(units=2, paid=Decimal("200.00"))
+        self.assertEqual(LedgerEntry.objects.count(), 0)
+
+    def test_voiding_a_bill_reverses_the_debit(self):
+        invoice = self.sell(units=2)
+        self.assertEqual(balance_for(invoice.customer), Decimal("200.00"))
+
+        void_invoice(invoice, user=self.user, reason="Customer returned medicines")
+
+        self.assertEqual(LedgerEntry.objects.count(), 2)
+        self.assertEqual(balance_for(invoice.customer), Decimal("0.00"))
+        self.assertTrue(
+            LedgerEntry.objects.filter(
+                invoice=invoice, kind=LedgerEntry.Kind.VOID, credit=Decimal("200.00")
+            ).exists()
+        )
+
+    def test_voiding_is_not_double_counted(self):
+        invoice = self.sell(units=2)
+        void_invoice(invoice, user=self.user, reason="Wrong item")
+        with self.assertRaises(BillingError):
+            void_invoice(invoice, user=self.user, reason="Again")
+
+        self.assertEqual(balance_for(invoice.customer), Decimal("0.00"))
+
+    # -- payments ---------------------------------------------------------
+    def test_payments_reduce_the_balance_and_number_receipts(self):
+        invoice = self.sell(units=2)  # owes 200
+        customer = invoice.customer
+
+        first = record_payment(customer, Decimal("120.00"), user=self.user, note="Cash")
+        fy = fiscal_year()
+        self.assertEqual(first.reference, f"RCPT-{fy}-0001")
+        self.assertEqual(balance_for(customer), Decimal("80.00"))
+
+        second = record_payment(customer, Decimal("80.00"), user=self.user)
+        self.assertEqual(second.reference, f"RCPT-{fy}-0002")
+        self.assertEqual(balance_for(customer), Decimal("0.00"))
+
+    def test_payment_must_be_greater_than_zero(self):
+        invoice = self.sell(units=1)
+        with self.assertRaises(LedgerError) as caught:
+            record_payment(invoice.customer, Decimal("0.00"))
+        self.assertEqual(caught.exception.field, "amount")
+
+    def test_overpayment_leaves_an_advance(self):
+        invoice = self.sell(units=2)
+        record_payment(invoice.customer, Decimal("250.00"))
+        self.assertEqual(balance_for(invoice.customer), Decimal("-50.00"))
+
+    # -- adjustments ------------------------------------------------------
+    def test_opening_balance_and_write_off(self):
+        customer = Customer.objects.create(name="Old Customer")
+
+        record_adjustment(
+            customer,
+            Decimal("400.00"),
+            user=self.user,
+            direction="debit",
+            note="Opening balance from notebook",
+        )
+        self.assertEqual(balance_for(customer), Decimal("400.00"))
+
+        record_adjustment(
+            customer,
+            Decimal("400.00"),
+            user=self.user,
+            direction="credit",
+            note="Written off",
+        )
+        self.assertEqual(balance_for(customer), Decimal("0.00"))
+
+    def test_adjustment_needs_a_reason(self):
+        customer = Customer.objects.create(name="Old Customer")
+        with self.assertRaises(LedgerError) as caught:
+            record_adjustment(
+                customer, Decimal("10.00"), user=self.user, direction="debit", note="  "
+            )
+        self.assertEqual(caught.exception.field, "note")
+
+    # -- the book itself --------------------------------------------------
+    def test_statement_rows_carry_a_running_balance(self):
+        invoice = self.sell(units=2)  # 200
+        record_payment(invoice.customer, Decimal("50.00"), user=self.user)
+        record_payment(invoice.customer, Decimal("25.00"), user=self.user)
+
+        rows = statement_rows(invoice.customer)
+        self.assertEqual(
+            [row["balance"] for row in rows],
+            [Decimal("200.00"), Decimal("150.00"), Decimal("125.00")],
+        )
+
+    def test_entries_cannot_be_edited_or_deleted(self):
+        self.sell(units=1)
+        entry = LedgerEntry.objects.get()
+        entry.description = "changed"
+        with self.assertRaises(RuntimeError):
+            entry.save()
+        with self.assertRaises(RuntimeError):
+            entry.delete()
+
+    # -- screens ----------------------------------------------------------
+    def test_ledger_pages_need_a_login(self):
+        self.assertEqual(self.client.get("/ledger/").status_code, 302)
+
+    def test_ledger_list_shows_only_outstanding_accounts(self):
+        owing = self.sell(units=2)
+        self.sell(units=1, paid=Decimal("100.00"), name="Paid Customer")
+        self.client.force_login(self.user)
+
+        response = self.client.get("/ledger/")
+        names = [row.name for row in response.context["rows"]]
+        self.assertIn(owing.customer.name, names)
+        self.assertNotIn("Paid Customer", names)
+        self.assertEqual(response.context["outstanding"], Decimal("200.00"))
+
+    def test_search_finds_a_customer_with_no_debt(self):
+        customer = Customer.objects.create(name="New Customer", phone="9999999999")
+        self.client.force_login(self.user)
+
+        response = self.client.get("/ledger/", {"q": "9999"})
+        self.assertEqual([row.pk for row in response.context["rows"]], [customer.pk])
+
+    def test_payment_form_records_a_receipt(self):
+        invoice = self.sell(units=2)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{invoice.customer.pk}/",
+            {"action": "payment", "amount": "75.00", "paid_on": "", "note": "UPI"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry = LedgerEntry.objects.get(kind=LedgerEntry.Kind.PAYMENT)
+        self.assertEqual(entry.credit, Decimal("75.00"))
+        self.assertEqual(entry.description, "UPI")
+        self.assertEqual(balance_for(invoice.customer), Decimal("125.00"))
+
+    def test_adjustment_form_records_an_old_balance(self):
+        customer = Customer.objects.create(name="Old Customer")
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/",
+            {
+                "action": "adjustment",
+                "direction": "debit",
+                "amount": "300.00",
+                "entry_date": "",
+                "note": "Notebook balance",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(balance_for(customer), Decimal("300.00"))
+
+    def test_bad_payment_keeps_the_form_open(self):
+        invoice = self.sell(units=2)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{invoice.customer.pk}/",
+            {"action": "payment", "amount": "0", "paid_on": "", "note": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(LedgerEntry.objects.filter(kind=LedgerEntry.Kind.PAYMENT).exists())
+        self.assertTrue(response.context["payment_form"].errors)
+
+    def test_add_customer_opens_their_account(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            "/ledger/customers/new/",
+            {"name": "Sana Khan", "phone": "9876543210", "address": "Bhiwandi"},
+        )
+
+        customer = Customer.objects.get(name="Sana Khan")
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
+
+    def test_duplicate_customer_name_is_rejected(self):
+        Customer.objects.create(name="Rashid Ahmed")
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            "/ledger/customers/new/",
+            {"name": "rashid ahmed", "phone": "", "address": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("name", response.context["form"].errors)
+        self.assertEqual(Customer.objects.filter(name__iexact="Rashid Ahmed").count(), 1)
+
+    def test_statement_shows_every_entry_and_the_closing_balance(self):
+        invoice = self.sell(units=2)
+        record_payment(invoice.customer, Decimal("60.00"), user=self.user)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{invoice.customer.pk}/statement/")
+
+        self.assertContains(response, invoice.number)
+        self.assertContains(response, "140.00")
+        self.assertContains(response, "Statement of account")

@@ -108,6 +108,7 @@ INSTALLED_APPS = [
     "catalog",
     "inventory",
     "billing",
+    "ledger",
 ]
 
 MIDDLEWARE = [

@@ -99,10 +99,20 @@ def invoice_detail(request, pk: int):
         ),
         pk=pk,
     )
+    account_balance = None
+    if invoice.customer_id:
+        from ledger.services import balance_for
+
+        account_balance = balance_for(invoice.customer)
+
     return render(
         request,
         "billing/detail.html",
-        {"invoice": invoice, "auto_print": request.GET.get("print") == "1"},
+        {
+            "invoice": invoice,
+            "account_balance": account_balance,
+            "auto_print": request.GET.get("print") == "1",
+        },
     )
 
 

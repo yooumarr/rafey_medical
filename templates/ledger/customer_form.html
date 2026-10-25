@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Add a customer · Debt ledger{% endblock %}
+{% block breadcrumb %}Debt ledger{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Add a customer</h1>
+    <p class="page-sub">For someone from the old notebook who has no bill in the system yet.</p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'ledger:list' %}">Back to ledger</a>
+</div>
+
+<form method="post" style="max-width:620px;">
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="alert alert--error" style="margin-bottom:16px;">{{ form.non_field_errors }}</div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card__head"><span class="card__title">Customer details</span></div>
+    <div class="card__body">
+      {% include "partials/field.html" with field=form.name %}
+      {% include "partials/field.html" with field=form.phone %}
+      {% include "partials/field.html" with field=form.address %}
+      <p class="small muted">Only the name is required. You can add their old balance on the next screen.</p>
+    </div>
+  </div>
+
+  <div class="inline-actions">
+    <button class="btn btn--primary" type="submit">Save customer</button>
+  </div>
+</form>
+{% endblock %}

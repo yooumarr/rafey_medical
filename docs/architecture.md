@@ -4,11 +4,11 @@ Status: proposal v2 — tax regime, selling units and shop count resolved
 Scope: **one shop**, 3–4 users, LAN-first, print-heavy, **India GST**, sold in
 pieces / strips / full packs.
 
-**Implementation status:** phase 1 (billing) and the item/stock screens are built —
-see `README.md`. Sections below still describe the target design, including the
-modules that are not started (debt ledger, purchase orders, labels). GST is handled
-by the shop's lawyer, so invoices currently carry no tax columns; §5.7 stays as the
-reference when that changes.
+**Implementation status:** phase 1 (billing), the item/stock screens and the customer
+debt ledger are built — see `README.md`. Sections below still describe the target
+design. Not started: purchase orders, labels, and the supplier side of the ledger.
+GST is handled by the shop's lawyer, so invoices currently carry no tax columns; §5.7
+stays as the reference when that changes.
 
 ---
 
@@ -259,6 +259,14 @@ Also free from this model:
 
 Corrections: a wrong entry is reversed by a new entry referencing it
 (`reversal_of`), both stay visible. No `UPDATE`, no `DELETE`.
+
+**Built in v1** (`ledger/`): `LedgerEntry` hangs off `billing.Customer` rather than a
+separate `Party`, and the entry types are `bill`, `payment`, `void` and `adjustment`.
+Unpaid bills post their balance automatically when finalised; voiding posts a
+reversing credit; a payment credits the account and gets a receipt number. Payments
+are not yet allocated to individual invoices — the shop works on the party balance,
+exactly like the notebook. Invoice allocation, aging and reminders stay on the roadmap;
+suppliers will attach to the same table when purchase orders are built.
 
 ### 5.7 India GST — the part that bites
 

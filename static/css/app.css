@@ -681,6 +681,10 @@ table.table {
   box-shadow: var(--shadow-sm);
 }
 
+.stats--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .stat__label {
   font-size: 12px;
   font-weight: 600;
@@ -708,6 +712,20 @@ table.table {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   align-items: start;
+}
+
+/* Account page: history on the left, payment forms on the right. */
+.ledger-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 1180px) {
+  .ledger-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ------------------------------------------------------------------ */

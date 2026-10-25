@@ -16,6 +16,7 @@ urlpatterns = [
     path("billing/", include("billing.urls")),
     path("items/", include("catalog.urls")),
     path("stock/", include("inventory.urls")),
+    path("ledger/", include("ledger.urls")),
     path(
         "login/",
         auth_views.LoginView.as_view(template_name="registration/login.html"),

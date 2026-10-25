@@ -29,11 +29,10 @@
 
     <div class="sidebar__label">Accounts</div>
 
-    <span class="nav-item nav-item--soon" aria-disabled="true">
+    <a class="nav-item {% if vn == 'ledger:list' or vn == 'ledger:detail' or vn == 'ledger:statement' or vn == 'ledger:customer_create' %}is-active{% endif %}" href="{% url 'ledger:list' %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="M4 10h16M8 15h4"/></svg>
       <span>Debt ledger</span>
-      <span class="badge badge--muted" style="margin-left:auto;font-size:10px;">soon</span>
-    </span>
+    </a>
 
     <span class="nav-item nav-item--soon" aria-disabled="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>

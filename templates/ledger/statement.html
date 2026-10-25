@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Statement · {{ customer.name }}{% endblock %}
+{% block breadcrumb %}Statement of account{% endblock %}
+
+{% block head %}
+<style>
+  @media print {
+    @page { size: A4; margin: 12mm; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="print-bar no-print">
+  <div>
+    <a class="btn btn--ghost" href="{% url 'ledger:detail' customer.pk %}">Back to account</a>
+  </div>
+  <div class="inline-actions" style="margin:0;">
+    <button class="btn btn--primary" type="button" onclick="window.print()">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>
+      Print statement
+    </button>
+  </div>
+</div>
+
+<article class="bill">
+  <div class="bill__top">
+    <div>
+      <div class="bill__shop">{{ shop.shop_name }}</div>
+      <div class="bill__shop-meta">
+        {% if shop.address %}{{ shop.address|linebreaksbr }}{% endif %}
+        {% if shop.phone %}<br>{{ shop.phone }}{% endif %}
+      </div>
+    </div>
+    <div>
+      <div class="bill__title">Statement of account</div>
+      <div class="bill__number">{{ customer.name }}</div>
+    </div>
+  </div>
+
+  <dl class="bill__meta">
+    <div><dt>Customer</dt><dd>{{ customer.name }}</dd></div>
+    {% if customer.phone %}<div><dt>Phone</dt><dd>{{ customer.phone }}</dd></div>{% endif %}
+    {% if customer.address %}<div><dt>Address</dt><dd>{{ customer.address|linebreaksbr }}</dd></div>{% endif %}
+    <div><dt>Statement date</dt><dd>{% now "j M Y" %}</dd></div>
+  </dl>
+
+  <table class="bill-table">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Particulars</th>
+        <th class="num">Debit</th>
+        <th class="num">Credit</th>
+        <th class="num">Balance</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td class="nowrap">{{ row.entry.entry_date|date:"j M y" }}</td>
+          <td>
+            {{ row.entry.description|default:row.entry.get_kind_display }}
+            {% if row.entry.reference %}<div class="small muted">{{ row.entry.reference }}</div>{% endif %}
+          </td>
+          <td class="num">{% if row.entry.debit %}{{ row.entry.debit|money }}{% else %}—{% endif %}</td>
+          <td class="num">{% if row.entry.credit %}{{ row.entry.credit|money }}{% else %}—{% endif %}</td>
+          <td class="num">{{ row.balance|money }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="muted">No entries on this account.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if rows %}
+      <tfoot>
+        <tr>
+          <th colspan="2">Totals</th>
+          <th class="num">{{ total_debit|money }}</th>
+          <th class="num">{{ total_credit|money }}</th>
+          <th class="num">{{ closing|money }}</th>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+
+  <div class="bill__words">
+    <strong>{% if closing > 0 %}Amount payable{% elif closing < 0 %}Advance with shop{% else %}Balance{% endif %}:</strong>
+    {% if closing < 0 %}
+      {{ closing|money }} (advance with the shop)
+    {% else %}
+      {{ closing|money }} ({{ closing|in_words }})
+    {% endif %}
+  </div>
+
+  <footer class="bill__foot">
+    <div>
+      {% if shop.footer_note %}<div>{{ shop.footer_note|linebreaksbr }}</div>{% endif %}
+      <div class="small muted" style="margin-top:8px;">
+        This is a computer-generated statement of account.
+      </div>
+    </div>
+    <div class="bill__sign">For {{ shop.shop_name }}</div>
+  </footer>
+</article>
+{% endblock %}
+
+{% block scripts %}
+{% if auto_print %}
+<script>
+  window.addEventListener("load", function () {
+    if (window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    window.print();
+  });
+</script>
+{% endif %}
+{% endblock %}

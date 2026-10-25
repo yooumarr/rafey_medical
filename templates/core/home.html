@@ -16,7 +16,7 @@
   </a>
 </div>
 
-<div class="stats">
+<div class="stats stats--4">
   <div class="stat">
     <div class="stat__label">Today's sales</div>
     <div class="stat__value">{{ today_total|money }}</div>
@@ -26,6 +26,11 @@
     <div class="stat__label">This month</div>
     <div class="stat__value">{{ month_total|money }}</div>
     <div class="stat__meta">{{ month_count }} bill{{ month_count|pluralize }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat__label">Outstanding (udhaar)</div>
+    <div class="stat__value" {% if outstanding > 0 %}style="color:var(--warn);"{% endif %}>{{ outstanding|money }}</div>
+    <div class="stat__meta"><a href="{% url 'ledger:list' %}">Debt ledger</a></div>
   </div>
   <div class="stat">
     <div class="stat__label">Low stock items</div>

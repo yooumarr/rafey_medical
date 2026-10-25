@@ -1,7 +1,7 @@
 # Rafey Medical
 
 Shop management system for a retail pharmacy in India: customer billing, a
-barcode-ready item master, batch/expiry stock, and (next) a party debt ledger.
+barcode-ready item master, batch/expiry stock, and a customer debt ledger.
 
 Design decisions and the full data model live in
 [`docs/architecture.md`](docs/architecture.md). Read §5 before changing models —
@@ -25,9 +25,22 @@ Billing module (phase 1):
 * **Item master** — company, form, strength, tablets per strip, MRP per strip, reorder level.
 * **Stock** — batch entry with expiry `MM/YYYY`, MRP per strip and distributor; in-stock,
   expiring-soon and expired views.
-* Dashboard with today/month sales, reorder list and expiry warnings.
+* Dashboard with today/month sales, outstanding udhaar, reorder list and expiry warnings.
 
-Not built yet: debt ledger, purchase orders, barcode stickers, tax/GST breakup,
+Debt ledger (phase 2):
+
+* **Automatic** — completing a bill with a balance posts one debit (the unpaid amount)
+  to that customer's account. Fully paid bills write nothing.
+* **Payments** — record cash/UPI against a customer; each payment gets a receipt number
+  (`RCPT-2026-27-0001`) and reduces the balance.
+* **Old notebooks** — add an opening balance or write off an amount, with a reason.
+* **Statement** — printable A4 statement with every bill, payment and a running balance.
+* **Voiding a bill** adds a reversing credit on the account, so the debt disappears with
+  the stock reversal; the original debit stays in history.
+* Balances are never stored: `SUM(debit) - SUM(credit)` per customer. Entries cannot be
+  edited or deleted — corrections are new entries.
+
+Not built yet: purchase orders, barcode stickers, tax/GST breakup,
 reports. The GST decision is delegated to the lawyer — invoice has no tax columns yet.
 
 ## Quick start (Windows)
@@ -79,9 +92,10 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-17 tests cover the rules that must never break: stock deduction, FEFO splitting,
+50 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
-void restoring stock, expired batches being unsellable, and immutable stock rows.
+void restoring stock, expired batches being unsellable, immutable stock rows, and the
+ledger (unpaid bills posting, void reversal, receipts, running balance, append-only).
 
 ## Layout
 
@@ -91,6 +105,7 @@ core/          shop settings, number series, dashboard, template filters
 catalog/       Manufacturer, Product (the item master)
 inventory/     Batch, StockMovement, stock services
 billing/       Customer, Invoice, InvoiceLine, billing services
+ledger/        LedgerEntry (append-only debt book), payments, statements
 templates/     base layout (left nav + centred brand), pages
 static/        hand-written CSS, Alpine.js (vendored), counter JS
 docs/          architecture and data-model decisions

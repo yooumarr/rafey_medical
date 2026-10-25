@@ -6,11 +6,14 @@
 
 {% block content %}
 <div class="print-bar no-print">
-  <div>
+  <div class="inline-actions" style="margin:0;">
     <a class="btn btn--ghost" href="{% url 'billing:new' %}">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       New bill
     </a>
+    {% if invoice.customer_id %}
+      <a class="btn btn--ghost" href="{% url 'ledger:detail' invoice.customer_id %}">Debt account</a>
+    {% endif %}
   </div>
   <div class="inline-actions" style="margin:0;">
     {% if invoice.status == "final" %}
@@ -148,6 +151,21 @@
     <div class="bill__sign">For {{ shop.shop_name }}</div>
   </footer>
 </article>
+
+{% if invoice.customer_id %}
+  <div class="card no-print" style="max-width:720px;margin:24px auto 0;">
+    <div class="card__body" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+      <div>
+        <div class="stat__label">Debt account · {{ invoice.customer_name }}</div>
+        <div style="font-size:22px;font-weight:700;{% if account_balance > 0 %}color:var(--warn);{% endif %}">
+          {{ account_balance|money }}
+        </div>
+        <div class="small muted">Payments recorded in the ledger change this, not the bill.</div>
+      </div>
+      <a class="btn btn--ghost" href="{% url 'ledger:detail' invoice.customer_id %}">Open account</a>
+    </div>
+  </div>
+{% endif %}
 
 {% if invoice.status == "final" %}
   <div class="card no-print" style="max-width:720px;margin:24px auto 0;">

@@ -21,6 +21,7 @@ def home(request):
     from billing.models import Invoice
     from catalog.models import Product
     from inventory.models import Batch
+    from ledger.models import LedgerEntry
 
     today = timezone.localdate()
     month_start = _month_start(today)
@@ -59,6 +60,11 @@ def home(request):
         .order_by("-issued_at", "-id")[:6]
     )
 
+    ledger_totals = LedgerEntry.objects.aggregate(
+        debit=Coalesce(Sum("debit"), ZERO_MONEY),
+        credit=Coalesce(Sum("credit"), ZERO_MONEY),
+    )
+
     return render(
         request,
         "core/home.html",
@@ -68,6 +74,7 @@ def home(request):
             "today_count": today_sales["count"],
             "month_total": month_sales["total"],
             "month_count": month_sales["count"],
+            "outstanding": ledger_totals["debit"] - ledger_totals["credit"],
             "low_stock": low_stock,
             "expiring": expiring,
             "recent": recent,
