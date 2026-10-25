@@ -47,6 +47,10 @@ class PageTests(TestCase):
         response = self.client.get("/billing/")
         self.assertContains(response, 'class="topbar__brand" href="/"')
 
+    def test_counter_has_a_cancel_button(self):
+        response = self.client.get("/billing/")
+        self.assertContains(response, "Cancel bill")
+
 
 class FilterTests(TestCase):
     def test_indian_money_format(self):

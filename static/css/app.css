@@ -393,6 +393,18 @@ a:hover {
   border-radius: 8px;
 }
 
+.btn--quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+  font-weight: 550;
+}
+
+.btn--quiet:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 .btn--block {
   width: 100%;
 }

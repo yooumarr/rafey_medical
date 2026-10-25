@@ -157,6 +157,10 @@
                 @click="submit(false)" :disabled="saving || !items.length">
           Complete without print
         </button>
+        <button class="btn btn--quiet btn--block" type="button"
+                @click="cancelBill()" x-show="hasDraft()" x-cloak>
+          Cancel bill
+        </button>
       </div>
 
       <p class="small muted" style="margin-top:12px;text-align:center;">

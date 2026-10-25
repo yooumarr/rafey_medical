@@ -153,6 +153,50 @@ document.addEventListener("alpine:init", () => {
       return Math.max(0, this.total() - this.paidAmount());
     },
 
+    // -- cancel ---------------------------------------------------------
+    hasDraft() {
+      return (
+        this.items.length > 0 ||
+        Boolean(
+          this.customerName.trim() ||
+            this.customerPhone.trim() ||
+            this.customerAddress.trim() ||
+            this.prescriberName.trim()
+        )
+      );
+    },
+
+    resetBill() {
+      this.items = [];
+      this.query = "";
+      this.results = [];
+      this.open = false;
+      this.cursor = 0;
+      this.customerName = "";
+      this.customerPhone = "";
+      this.customerAddress = "";
+      this.prescriberName = "";
+      this.showCustomer = false;
+      this.notes = "";
+      this.paid = "";
+      this.paidEdited = false;
+      this.error = "";
+    },
+
+    cancelBill() {
+      if (this.saving) return;
+      if (
+        this.hasDraft() &&
+        !window.confirm(
+          "Cancel this bill? The items and customer details will be cleared."
+        )
+      ) {
+        return;
+      }
+      this.resetBill();
+      this.$nextTick(() => this.$refs.search && this.$refs.search.focus());
+    },
+
     // -- submit ---------------------------------------------------------
     async submit(printed) {
       if (this.saving) return;
