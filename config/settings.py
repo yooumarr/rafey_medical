@@ -8,10 +8,16 @@ developer laptop (SQLite) and on the shop mini-PC (PostgreSQL).
 from __future__ import annotations
 
 import os
+import socket
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Settings and secrets can live in a local .env file (see .env.example).
+load_dotenv(BASE_DIR / ".env")
 
 
 # --------------------------------------------------------------------------
@@ -55,6 +61,35 @@ CSRF_TRUSTED_ORIGINS = env_list(
     "DJANGO_CSRF_TRUSTED_ORIGINS",
     "http://localhost:8000,http://127.0.0.1:8000,http://shop.local",
 )
+
+
+def _local_ipv4_addresses() -> list[str]:
+    """This machine's LAN addresses, so phones/tablets can reach the dev server."""
+    addresses: set[str] = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            addresses.add(info[4][0])
+    except OSError:
+        pass
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.connect(("8.8.8.8", 80))  # no packets sent; just picks the route
+        addresses.add(probe.getsockname()[0])
+        probe.close()
+    except OSError:
+        pass
+    return sorted(ip for ip in addresses if not ip.startswith("127."))
+
+
+if DEBUG:
+    # Convenience for development: the laptop's own LAN IP is always allowed,
+    # and requests from it pass CSRF. Only while DEBUG is on.
+    for _ip in _local_ipv4_addresses():
+        if _ip not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(_ip)
+        _origin = f"http://{_ip}:8000"
+        if _origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(_origin)
 
 
 # --------------------------------------------------------------------------

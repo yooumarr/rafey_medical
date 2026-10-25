@@ -45,6 +45,31 @@ python -m venv .venv
 
 Open http://127.0.0.1:8000 and sign in.
 
+### Open it from your phone (same Wi-Fi)
+
+```powershell
+.\.venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000
+```
+
+Find the laptop's address with `ipconfig` (IPv4 Address, e.g. `192.168.1.6`), then
+open `http://192.168.1.6:8000` on the phone. Keep the laptop awake and on the same
+Wi-Fi.
+
+With `DJANGO_DEBUG=True` the server automatically allows the laptop's own LAN IP, so
+there is nothing to configure. If Windows shows a firewall prompt the first time,
+allow it for **Private networks** — without that the phone gets a timeout.
+
+If you later use a fixed hostname or a different port, set it in `.env`:
+
+```
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,shop.local,192.168.1.6
+DJANGO_CSRF_TRUSTED_ORIGINS=http://192.168.1.6:8000
+```
+
+(Some Wi-Fi routers have "client isolation" enabled, which blocks phone-to-laptop
+traffic entirely. If the browser times out but the firewall is open, check that
+setting in the router.)
+
 Demo data is realistic but disposable: delete `db.sqlite3` and re-run `migrate`
 to start clean.
 
