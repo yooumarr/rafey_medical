@@ -62,6 +62,8 @@ def create_bill(request):
             user=request.user,
             customer_name=payload.get("customer_name", ""),
             customer_phone=payload.get("customer_phone", ""),
+            customer_address=payload.get("customer_address", ""),
+            prescriber_name=payload.get("prescriber_name", ""),
             notes=payload.get("notes", ""),
             amount_paid=payload.get("amount_paid"),
             printed=printed,

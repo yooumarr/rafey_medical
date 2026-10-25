@@ -154,6 +154,8 @@ def create_invoice(
     user,
     customer_name: str = "",
     customer_phone: str = "",
+    customer_address: str = "",
+    prescriber_name: str = "",
     customer_id: int | None = None,
     notes: str = "",
     amount_paid=None,
@@ -177,14 +179,18 @@ def create_invoice(
     )
 
     customer = _resolve_customer(
-        invoice=invoice,
         customer_id=customer_id,
         name=customer_name,
         phone=customer_phone,
+        address=customer_address,
     )
     invoice.customer = customer
     invoice.customer_name = customer.name if customer else (customer_name.strip() or "Walk-in")
     invoice.customer_phone = (customer.phone if customer else customer_phone).strip()
+    invoice.customer_address = (
+        (customer.address if customer and customer.address else customer_address) or ""
+    ).strip()
+    invoice.prescriber_name = (prescriber_name or "").strip()[:120]
 
     subtotal = ZERO
     discount_total = ZERO
@@ -258,6 +264,8 @@ def create_invoice(
             "customer",
             "customer_name",
             "customer_phone",
+            "customer_address",
+            "prescriber_name",
             "subtotal",
             "discount_total",
             "total",
@@ -268,25 +276,42 @@ def create_invoice(
     return finalize(invoice, user=user, printed=printed)
 
 
-def _resolve_customer(*, invoice, customer_id, name, phone) -> Customer | None:
+def _resolve_customer(*, customer_id, name, phone, address) -> Customer | None:
     name = (name or "").strip()
     phone = (phone or "").strip()
+    address = (address or "").strip()
+
     if customer_id:
         try:
-            return Customer.objects.get(pk=customer_id)
+            customer = Customer.objects.get(pk=customer_id)
         except Customer.DoesNotExist as exc:
             raise BillingError("Selected customer no longer exists.") from exc
+        if address and not customer.address:
+            customer.address = address
+            customer.save(update_fields=["address", "updated_at"])
+        return customer
+
     if phone:
         customer, _ = Customer.objects.get_or_create(
-            phone=phone, defaults={"name": name or "Walk-in"}
+            phone=phone, defaults={"name": name or "Walk-in", "address": address}
         )
+        changed = []
         if name and customer.name in {"", "Walk-in"}:
             customer.name = name
-            customer.save(update_fields=["name", "updated_at"])
+            changed.append("name")
+        if address and not customer.address:
+            customer.address = address
+            changed.append("address")
+        if changed:
+            customer.save(update_fields=[*changed, "updated_at"])
         return customer
+
     if name and name.lower() not in {"walk-in", "walk in", "cash"}:
-        customer, _ = Customer.objects.get_or_create(name=name, phone="")
+        customer, _ = Customer.objects.get_or_create(
+            name=name, phone="", defaults={"address": address}
+        )
         return customer
+
     return None
 
 

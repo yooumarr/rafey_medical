@@ -1048,22 +1048,30 @@ table.table {
 
 .bill__meta {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
   padding: 18px 0;
   font-size: 13.5px;
 }
 
+.bill__meta > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
 .bill__meta dt {
   font-size: 11px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-3);
   font-weight: 650;
 }
 
 .bill__meta dd {
-  margin: 2px 0 0;
+  margin: 0;
+  min-height: 1.2em;
 }
 
 .bill-table {
@@ -1358,6 +1366,11 @@ table.table {
 
   .bill__meta {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bill__meta > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
 }
 

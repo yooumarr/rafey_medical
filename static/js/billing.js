@@ -9,6 +9,8 @@ document.addEventListener("alpine:init", () => {
     items: [],
     customerName: "",
     customerPhone: "",
+    customerAddress: "",
+    prescriberName: "",
     showCustomer: false,
     notes: "",
     paid: "",
@@ -178,6 +180,8 @@ document.addEventListener("alpine:init", () => {
         printed: !!printed,
         customer_name: this.customerName,
         customer_phone: this.customerPhone,
+        customer_address: this.customerAddress,
+        prescriber_name: this.prescriberName,
         notes: this.notes,
         amount_paid:
           this.paidEdited && String(this.paid).trim() !== ""

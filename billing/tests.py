@@ -179,3 +179,28 @@ class BillingTestCase(TestCase):
         self.assertContains(response, "including all taxes paid at actual")
         self.assertContains(response, "consult your doctor before using medicine")
         self.assertNotContains(response, "Goods once sold")
+
+    def test_bill_shows_patient_address_and_prescriber(self):
+        self.receive()
+        invoice = self.sell(
+            units=1,
+            customer_name="Ayesha Khan",
+            customer_address="Bhiwandi, Thane",
+            prescriber_name="Dr. S. Patel",
+        )
+        self.assertEqual(invoice.customer_address, "Bhiwandi, Thane")
+        self.assertEqual(invoice.prescriber_name, "Dr. S. Patel")
+
+        self.client.force_login(self.user)
+        response = self.client.get(f"/billing/{invoice.pk}/")
+        self.assertContains(response, "Patient / Customer name")
+        self.assertContains(response, "Ayesha Khan")
+        self.assertContains(response, "Bhiwandi, Thane")
+        self.assertContains(response, "Prescribed by Doctor")
+        self.assertContains(response, "Dr. S. Patel")
+        self.assertNotContains(response, "Billed to")
+
+    def test_prescriber_can_be_empty(self):
+        self.receive()
+        invoice = self.sell(units=1)
+        self.assertEqual(invoice.prescriber_name, "")

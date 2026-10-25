@@ -51,10 +51,9 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         shop = ShopSettings.get()
-        if not shop.address:
-            shop.address = "Main Road, Rafey Market"
+        if not shop.phone:
             shop.phone = "00000 00000"
-            shop.save()
+            shop.save(update_fields=["phone", "updated_at"])
             self.stdout.write("Shop details updated - edit them in Admin > Shop settings.")
 
         created_products = 0

@@ -22,7 +22,10 @@ class ShopSettings(models.Model):
     """Single row of shop-level information used on printed bills."""
 
     shop_name = models.CharField(max_length=120, default="Rafey Medical")
-    address = models.TextField(blank=True)
+    address = models.TextField(
+        default="Shop No: 4, Salamatpura, Naigaon Road, Bhiwandi, Thane.",
+        blank=True,
+    )
     phone = models.CharField(max_length=40, blank=True)
     gstin = models.CharField("GSTIN", max_length=20, blank=True)
     drug_licence = models.CharField("Drug licence no.", max_length=60, blank=True)

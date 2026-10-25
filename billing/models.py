@@ -59,6 +59,8 @@ class Invoice(TimeStampedModel):
     )
     customer_name = models.CharField(max_length=120, default="Walk-in")
     customer_phone = models.CharField(max_length=20, blank=True)
+    customer_address = models.TextField(blank=True)
+    prescriber_name = models.CharField("prescribed by doctor", max_length=120, blank=True)
 
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True

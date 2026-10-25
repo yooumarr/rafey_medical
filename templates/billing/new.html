@@ -172,8 +172,16 @@
 
       <div x-show="showCustomer" x-cloak style="margin-top:14px;">
         <div class="field">
-          <label for="customer_name">Name</label>
+          <label for="customer_name">Patient / Customer name</label>
           <input id="customer_name" type="text" x-model="customerName" placeholder="Walk-in">
+        </div>
+        <div class="field">
+          <label for="customer_address">Address</label>
+          <input id="customer_address" type="text" x-model="customerAddress">
+        </div>
+        <div class="field">
+          <label for="prescriber_name">Prescribed by doctor</label>
+          <input id="prescriber_name" type="text" x-model="prescriberName" placeholder="Optional">
         </div>
         <div class="field" style="margin-bottom:0;">
           <label for="customer_phone">Phone</label>
