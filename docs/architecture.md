@@ -269,7 +269,8 @@ the ledger's customer list (they do appear in History if they owe money).
 Unpaid bills post their balance automatically when finalised; voiding posts a
 reversing credit. Following the owner's workflow, the ledger screen is a one-sided debt
 book: unpaid bills add to the account, and **Add entry** records an amount owed outside
-a bill (with a date and reason). Payments are not recorded as their own lines.
+a bill inline in the history table (date, amount and optional notes). Payments are not
+recorded as their own lines.
 `Customer.advance_paid` holds money a customer has paid in advance; it is edited
 directly on the account page and shown separately from the outstanding. Manual entries
 can be edited or deleted (old values go to `LedgerEntryChange`); bill lines are locked

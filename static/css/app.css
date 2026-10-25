@@ -584,6 +584,27 @@ table.table {
   background: transparent;
 }
 
+/* Inline "add entry" row. */
+.table__editor td {
+  padding: 10px 14px;
+  background: var(--surface-2);
+  vertical-align: top;
+}
+
+.table__editor input {
+  height: 36px;
+  font-size: 13.5px;
+}
+
+.table__editor .num input {
+  text-align: right;
+}
+
+.table__editor .field__error {
+  display: block;
+  margin-top: 4px;
+}
+
 .empty {
   padding: 40px 20px;
   text-align: center;

@@ -9,6 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from billing.models import Customer
@@ -128,18 +129,20 @@ def customer_edit(request, pk: int):
 @login_required
 def ledger_detail(request, pk: int):
     customer = get_object_or_404(Customer, pk=pk)
-    rows = statement_rows(customer)
+    return render(request, "ledger/detail.html", _detail_context(customer))
 
-    return render(
-        request,
-        "ledger/detail.html",
-        {
-            "customer": customer,
-            "rows": rows,
-            "closing": balance_for(customer),
-            "total_debit": sum((r["entry"].debit for r in rows), Decimal("0.00")),
-        },
-    )
+
+def _detail_context(customer, *, entry_form=None, show_entry_form=False):
+    rows = statement_rows(customer)
+    return {
+        "customer": customer,
+        "rows": rows,
+        "closing": balance_for(customer),
+        "total_debit": sum((r["entry"].debit for r in rows), Decimal("0.00")),
+        "entry_form": entry_form
+        or EntryCreateForm(initial={"entry_date": timezone.localdate()}),
+        "show_entry_form": show_entry_form,
+    }
 
 
 @login_required
@@ -169,8 +172,11 @@ def advance_edit(request, pk: int):
 @login_required
 def entry_create(request, pk: int):
     customer = get_object_or_404(Customer, pk=pk)
-    form = EntryCreateForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    if request.method != "POST":
+        return redirect("ledger:detail", pk=customer.pk)
+
+    form = EntryCreateForm(request.POST)
+    if form.is_valid():
         data = form.cleaned_data
         try:
             entry = record_adjustment(
@@ -178,7 +184,7 @@ def entry_create(request, pk: int):
                 data["amount"],
                 user=request.user,
                 direction="debit",
-                note=data["note"],
+                note=data["note"] or "Amount owed",
                 entry_date=data["entry_date"],
             )
         except LedgerError as exc:
@@ -190,14 +196,11 @@ def entry_create(request, pk: int):
             )
             return redirect("ledger:detail", pk=customer.pk)
 
+    # Keep the inline row open with what was typed and show the errors.
     return render(
         request,
-        "ledger/entry_new.html",
-        {
-            "customer": customer,
-            "form": form,
-            "closing": balance_for(customer),
-        },
+        "ledger/detail.html",
+        _detail_context(customer, entry_form=form, show_entry_form=True),
     )
 
 

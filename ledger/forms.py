@@ -103,20 +103,31 @@ class EntryCreateForm(forms.Form):
         decimal_places=2,
         min_value=0.01,
         widget=forms.NumberInput(
-            attrs={"step": "0.01", "min": "0.01", "placeholder": "0.00", "autofocus": True}
+            attrs={
+                "step": "0.01",
+                "min": "0.01",
+                "placeholder": "0.00",
+                "x-ref": "entryAmount",
+            }
         ),
     )
     note = forms.CharField(
-        label="What is it for?",
+        label="Notes / details",
         max_length=200,
-        widget=forms.TextInput(attrs={"placeholder": "Medicines taken on credit"}),
+        required=False,
+        widget=forms.TextInput(
+            attrs={"placeholder": "What is this amount for? (optional)"}
+        ),
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The inputs sit inside table cells, so they point at a form after the table.
+        for field in self.fields.values():
+            field.widget.attrs["form"] = "entry-create-form"
 
     def clean_entry_date(self):
         return self.cleaned_data.get("entry_date") or timezone.localdate()
 
     def clean_note(self):
-        note = self.cleaned_data["note"].strip()
-        if not note:
-            raise forms.ValidationError("Write what this entry is for.")
-        return note
+        return self.cleaned_data["note"].strip()

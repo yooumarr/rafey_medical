@@ -395,19 +395,53 @@ class LedgerTestCase(TestCase):
         self.assertTrue(entry.is_manual)
         self.assertEqual(balance_for(customer), Decimal("250.00"))
 
-    def test_add_entry_needs_a_note_and_a_positive_amount(self):
+    def test_add_entry_needs_a_positive_amount(self):
         customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
         self.client.force_login(self.user)
 
         response = self.client.post(
             f"/ledger/{customer.pk}/entries/new/",
-            {"entry_date": "", "amount": "0.00", "note": "  "},
+            {"entry_date": "", "amount": "0.00", "note": ""},
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("amount", response.context["form"].errors)
-        self.assertIn("note", response.context["form"].errors)
+        self.assertIn("amount", response.context["entry_form"].errors)
+        self.assertTrue(response.context["show_entry_form"])
         self.assertFalse(LedgerEntry.objects.exists())
+
+    def test_add_entry_without_a_note_uses_a_default(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/entries/new/",
+            {"entry_date": "2026-10-01", "amount": "80.00", "note": ""},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry = LedgerEntry.objects.get(customer=customer)
+        self.assertEqual(entry.description, "Amount owed")
+        self.assertEqual(entry.debit, Decimal("80.00"))
+
+    def test_add_entry_is_an_inline_row_on_the_account_page(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+
+        self.assertContains(response, 'id="entry-create-form"')
+        self.assertContains(response, "Notes / details")
+        self.assertContains(response, "+ Add entry")
+        self.assertIn("entry_form", response.context)
+        self.assertFalse(response.context["show_entry_form"])
+
+    def test_entry_create_url_does_not_open_a_page(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/entries/new/")
+
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
 
     def test_add_customer_opens_their_account(self):
         self.client.force_login(self.user)

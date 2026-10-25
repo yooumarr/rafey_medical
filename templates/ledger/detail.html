@@ -50,7 +50,7 @@
   </div>
 </div>
 
-<div class="card">
+<div class="card" x-data="{ adding: {{ show_entry_form|yesno:'true,false' }} }">
   <div class="card__head">
     <span class="card__title">Account history</span>
     <span class="small muted">{{ rows|length }} entr{{ rows|length|pluralize:"y,ies" }}</span>
@@ -61,7 +61,7 @@
       <thead>
         <tr>
           <th>Date</th>
-          <th>Particulars</th>
+          <th>Notes / details</th>
           <th class="num">Debit</th>
           <th class="num">Balance</th>
           <th></th>
@@ -100,20 +100,59 @@
             </td>
           </tr>
         {% empty %}
-          <tr>
+          <tr x-show="!adding">
             <td colspan="5">
               <div class="empty">
                 <div class="empty__title">No entries yet</div>
-                <div>A bill with an unpaid balance appears here automatically.</div>
+                <div>Unpaid bills appear here automatically, or add an entry below.</div>
               </div>
             </td>
           </tr>
         {% endfor %}
-        <tr>
+
+        <tr x-show="!adding">
           <td colspan="5" class="table__action">
-            <a class="btn btn--primary btn--sm" href="{% url 'ledger:entry_create' customer.pk %}">
+            <button
+              class="btn btn--primary btn--sm"
+              type="button"
+              @click="adding = true; $nextTick(() => $refs.entryAmount && $refs.entryAmount.focus())"
+            >
               + Add entry
-            </a>
+            </button>
+          </td>
+        </tr>
+
+        <tr class="table__editor" x-show="adding" x-cloak>
+          <td class="nowrap">
+            {{ entry_form.entry_date }}
+            {% for error in entry_form.entry_date.errors %}
+              <span class="field__error">{{ error }}</span>
+            {% endfor %}
+          </td>
+          <td>
+            {{ entry_form.note }}
+            {% for error in entry_form.note.errors %}
+              <span class="field__error">{{ error }}</span>
+            {% endfor %}
+          </td>
+          <td class="num">
+            {{ entry_form.amount }}
+            {% for error in entry_form.amount.errors %}
+              <span class="field__error">{{ error }}</span>
+            {% endfor %}
+          </td>
+          <td class="num small muted">Saves to the account</td>
+          <td class="nowrap">
+            <button class="btn btn--primary btn--sm" type="submit" form="entry-create-form">
+              Add
+            </button>
+            <button
+              class="btn btn--ghost btn--sm"
+              type="button"
+              @click="adding = false; $refs.entryForm.reset()"
+            >
+              Cancel
+            </button>
           </td>
         </tr>
       </tbody>
@@ -128,5 +167,15 @@
       {% endif %}
     </table>
   </div>
+
+  <form
+    id="entry-create-form"
+    x-ref="entryForm"
+    method="post"
+    action="{% url 'ledger:entry_create' customer.pk %}"
+    hidden
+  >
+    {% csrf_token %}
+  </form>
 </div>
 {% endblock %}
