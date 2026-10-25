@@ -264,9 +264,11 @@ Corrections: a wrong entry is reversed by a new entry referencing it
 separate `Party`, and the entry types are `bill`, `payment`, `void` and `adjustment`.
 Unpaid bills post their balance automatically when finalised; voiding posts a
 reversing credit; a payment credits the account and gets a receipt number. Payments
-are not yet allocated to individual invoices — the shop works on the party balance,
-exactly like the notebook. Invoice allocation, aging and reminders stay on the roadmap;
-suppliers will attach to the same table when purchase orders are built.
+and adjustments are typed by staff and can be edited or deleted (the old values go to
+`LedgerEntryChange`); bill lines are locked to their invoice. Payments are not yet
+allocated to individual invoices — the shop works on the party balance, exactly like
+the notebook. Invoice allocation, aging and reminders stay on the roadmap; suppliers
+will attach to the same table when purchase orders are built.
 
 ### 5.7 India GST — the part that bites
 

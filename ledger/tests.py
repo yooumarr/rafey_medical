@@ -14,13 +14,15 @@ from catalog.models import Manufacturer, Product
 from core.models import fiscal_year
 from inventory.services import add_stock
 
-from .models import LedgerEntry
+from .models import LedgerEntry, LedgerEntryChange
 from .services import (
     LedgerError,
     balance_for,
+    delete_entry,
     record_adjustment,
     record_payment,
     statement_rows,
+    update_entry,
 )
 
 
@@ -160,7 +162,7 @@ class LedgerTestCase(TestCase):
             [Decimal("200.00"), Decimal("150.00"), Decimal("125.00")],
         )
 
-    def test_entries_cannot_be_edited_or_deleted(self):
+    def test_model_does_not_allow_silent_edits(self):
         self.sell(units=1)
         entry = LedgerEntry.objects.get()
         entry.description = "changed"
@@ -168,6 +170,80 @@ class LedgerTestCase(TestCase):
             entry.save()
         with self.assertRaises(RuntimeError):
             entry.delete()
+
+    # -- correcting manual entries ---------------------------------------
+    def test_payment_can_be_edited_with_an_audit_trail(self):
+        invoice = self.sell(units=2)
+        payment = record_payment(invoice.customer, Decimal("50.00"), user=self.user)
+
+        update_entry(
+            payment,
+            amount=Decimal("120.00"),
+            user=self.user,
+            entry_date=date(2026, 10, 1),
+            description="Corrected cash entry",
+        )
+
+        payment.refresh_from_db()
+        self.assertEqual(payment.credit, Decimal("120.00"))
+        self.assertEqual(payment.debit, Decimal("0.00"))
+        self.assertEqual(payment.entry_date, date(2026, 10, 1))
+        self.assertEqual(payment.description, "Corrected cash entry")
+        self.assertEqual(payment.edited_by, self.user)
+        self.assertIsNotNone(payment.edited_at)
+        self.assertEqual(balance_for(invoice.customer), Decimal("80.00"))
+
+        change = LedgerEntryChange.objects.get(action=LedgerEntryChange.Action.EDIT)
+        self.assertEqual(change.before["credit"], "50.00")
+        self.assertEqual(change.after["credit"], "120.00")
+        self.assertEqual(change.changed_by, self.user)
+
+    def test_adjustment_can_switch_side(self):
+        customer = Customer.objects.create(name="Old Customer")
+        entry = record_adjustment(
+            customer,
+            Decimal("100.00"),
+            user=self.user,
+            direction="debit",
+            note="Opening balance",
+        )
+
+        update_entry(
+            entry,
+            amount=Decimal("100.00"),
+            user=self.user,
+            direction="credit",
+            description="It was a payment, not a debt",
+        )
+
+        entry.refresh_from_db()
+        self.assertEqual(entry.debit, Decimal("0.00"))
+        self.assertEqual(entry.credit, Decimal("100.00"))
+        self.assertEqual(balance_for(customer), Decimal("-100.00"))
+
+    def test_bill_lines_cannot_be_edited_or_deleted(self):
+        self.sell(units=1)
+        entry = LedgerEntry.objects.get(kind=LedgerEntry.Kind.BILL)
+
+        with self.assertRaises(LedgerError):
+            update_entry(entry, amount=Decimal("1.00"), user=self.user)
+        with self.assertRaises(LedgerError):
+            delete_entry(entry, user=self.user)
+
+        entry.refresh_from_db()
+        self.assertEqual(entry.debit, Decimal("100.00"))
+
+    def test_payment_can_be_deleted_and_is_kept_in_the_audit_log(self):
+        invoice = self.sell(units=2)
+        payment = record_payment(invoice.customer, Decimal("50.00"), user=self.user)
+
+        delete_entry(payment, user=self.user)
+
+        self.assertFalse(LedgerEntry.objects.filter(pk=payment.pk).exists())
+        self.assertEqual(balance_for(invoice.customer), Decimal("200.00"))
+        change = LedgerEntryChange.objects.get(action=LedgerEntryChange.Action.DELETE)
+        self.assertEqual(change.before["credit"], "50.00")
+        self.assertIsNone(change.after)
 
     # -- screens ----------------------------------------------------------
     def test_ledger_pages_need_a_login(self):
@@ -260,6 +336,49 @@ class LedgerTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("name", response.context["form"].errors)
         self.assertEqual(Customer.objects.filter(name__iexact="Rashid Ahmed").count(), 1)
+
+    def test_edit_screen_updates_a_payment(self):
+        invoice = self.sell(units=2)
+        payment = record_payment(invoice.customer, Decimal("50.00"), user=self.user)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{invoice.customer.pk}/entries/{payment.pk}/edit/",
+            {
+                "entry_date": "2026-10-01",
+                "amount": "150.00",
+                "description": "Cash corrected",
+            },
+        )
+
+        self.assertRedirects(response, f"/ledger/{invoice.customer.pk}/")
+        payment.refresh_from_db()
+        self.assertEqual(payment.credit, Decimal("150.00"))
+        self.assertEqual(balance_for(invoice.customer), Decimal("50.00"))
+
+    def test_delete_screen_removes_a_payment(self):
+        invoice = self.sell(units=2)
+        payment = record_payment(invoice.customer, Decimal("50.00"), user=self.user)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{invoice.customer.pk}/entries/{payment.pk}/delete/"
+        )
+
+        self.assertRedirects(response, f"/ledger/{invoice.customer.pk}/")
+        self.assertFalse(LedgerEntry.objects.filter(pk=payment.pk).exists())
+        self.assertEqual(balance_for(invoice.customer), Decimal("200.00"))
+
+    def test_edit_screen_will_not_open_a_bill_line(self):
+        invoice = self.sell(units=1)
+        entry = LedgerEntry.objects.get(kind=LedgerEntry.Kind.BILL)
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            f"/ledger/{invoice.customer.pk}/entries/{entry.pk}/edit/"
+        )
+
+        self.assertRedirects(response, f"/ledger/{invoice.customer.pk}/")
 
     def test_statement_shows_every_entry_and_the_closing_balance(self):
         invoice = self.sell(units=2)

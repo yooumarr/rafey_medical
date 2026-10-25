@@ -1,8 +1,10 @@
 """The debt book: one append-only ledger per customer.
 
 A balance is never stored. ``balance = SUM(debit) - SUM(credit)`` where a
-positive balance means the customer owes the shop. Entries are never edited or
-deleted, so every rupee can be traced back to the bill or receipt that made it.
+positive balance means the customer owes the shop. Bill lines are written by the
+billing module and never edited; payments and adjustments are typed by staff and
+can be corrected. Every correction is recorded in ``LedgerEntryChange`` so the
+original numbers are never lost.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ class LedgerEntryQuerySet(models.QuerySet):
 
 
 class LedgerEntry(TimeStampedModel):
-    """One line in a customer's debt book. Append-only."""
+    """One line in a customer's debt book."""
 
     class Kind(models.TextChoices):
         BILL = "bill", "Bill"
@@ -65,6 +67,16 @@ class LedgerEntry(TimeStampedModel):
         blank=True,
     )
 
+    # Set when staff correct a payment or adjustment.
+    edited_at = models.DateTimeField(null=True, blank=True)
+    edited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="ledger_entries_edited",
+        null=True,
+        blank=True,
+    )
+
     objects = LedgerEntryQuerySet.as_manager()
 
     class Meta:
@@ -87,16 +99,56 @@ class LedgerEntry(TimeStampedModel):
         return f"{self.customer} · {self.get_kind_display()} · {amount}"
 
     def save(self, *args, **kwargs):
-        if self.pk is not None:
+        # A new row is fine; changing one must go through the audited service.
+        if self.pk is not None and not kwargs.get("update_fields"):
             raise RuntimeError(
-                "Ledger entries are append-only. Add a reversing entry instead."
+                "Edit ledger entries through ledger.services so the change is audited."
             )
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):  # pragma: no cover - guarded in admin too
-        raise RuntimeError("Ledger entries cannot be deleted. Add a reversal instead.")
+        raise RuntimeError("Delete ledger entries through ledger.services.")
+
+    @property
+    def is_manual(self) -> bool:
+        """Payments and adjustments are typed by staff and can be corrected."""
+        return self.kind in {self.Kind.PAYMENT, self.Kind.ADJUSTMENT}
 
     @property
     def signed_amount(self) -> Decimal:
         """Positive increases what the customer owes."""
         return (self.debit or Decimal("0")) - (self.credit or Decimal("0"))
+
+
+class LedgerEntryChange(TimeStampedModel):
+    """Audit trail for corrections. Survives the deletion of the entry."""
+
+    class Action(models.TextChoices):
+        EDIT = "edit", "Edited"
+        DELETE = "delete", "Deleted"
+
+    customer = models.ForeignKey(
+        "billing.Customer",
+        on_delete=models.PROTECT,
+        related_name="ledger_changes",
+    )
+    entry_id = models.PositiveIntegerField(db_index=True)
+    entry_kind = models.CharField(max_length=12)
+    action = models.CharField(max_length=10, choices=Action.choices)
+    before = models.JSONField()
+    after = models.JSONField(null=True, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="ledger_changes",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "ledger entry change"
+        verbose_name_plural = "ledger entry changes"
+
+    def __str__(self) -> str:
+        return f"{self.get_action_display()} · {self.customer} · entry {self.entry_id}"

@@ -37,8 +37,10 @@ Debt ledger (phase 2):
 * **Statement** — printable A4 statement with every bill, payment and a running balance.
 * **Voiding a bill** adds a reversing credit on the account, so the debt disappears with
   the stock reversal; the original debit stays in history.
-* Balances are never stored: `SUM(debit) - SUM(credit)` per customer. Entries cannot be
-  edited or deleted — corrections are new entries.
+* **Corrections** — a payment or old-balance entry can be edited or deleted if it was
+  typed wrong. Every change is kept in an audit trail (who, when, old and new value).
+  Bill lines are locked: void the bill instead.
+* Balances are never stored: `SUM(debit) - SUM(credit)` per customer.
 
 Not built yet: purchase orders, barcode stickers, tax/GST breakup,
 reports. The GST decision is delegated to the lawyer — invoice has no tax columns yet.
@@ -92,7 +94,7 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-50 tests cover the rules that must never break: stock deduction, FEFO splitting,
+57 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
 ledger (unpaid bills posting, void reversal, receipts, running balance, append-only).
@@ -148,7 +150,9 @@ before running two counters at once.
 ## Conventions
 
 * Money is `Decimal` (`NUMERIC(12,2)`); quantities are integer **pieces**.
-* Stock rows and ledger rows are append-only. Corrections are reversing entries.
+* Stock rows are append-only. Ledger bill lines are written by billing and never edited;
+  manual ledger entries (payments, adjustments) can be corrected, and every change is
+  recorded in an audit trail.
 * Never delete an invoice; void it.
 * Product names/batch numbers/MRP are snapshotted onto invoice lines so old bills
   never change when the catalogue does.

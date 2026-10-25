@@ -62,6 +62,7 @@
             <th class="num">Debit</th>
             <th class="num">Credit</th>
             <th class="num">Balance</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -77,15 +78,21 @@
                     · <a href="{% url 'billing:invoice_detail' row.entry.invoice_id %}">{{ row.entry.invoice.number }}</a>
                   {% endif %}
                   {% if row.entry.created_by %} · by {{ row.entry.created_by.get_short_name|default:row.entry.created_by.username }}{% endif %}
+                  {% if row.entry.edited_at %} · <span style="color:var(--warn);">edited {{ row.entry.edited_at|date:"j M Y" }}</span>{% endif %}
                 </div>
               </td>
               <td class="num">{% if row.entry.debit %}{{ row.entry.debit|money }}{% else %}<span class="muted">—</span>{% endif %}</td>
               <td class="num">{% if row.entry.credit %}{{ row.entry.credit|money }}{% else %}<span class="muted">—</span>{% endif %}</td>
               <td class="num"><strong>{{ row.balance|money }}</strong></td>
+              <td class="num">
+                {% if row.entry.is_manual %}
+                  <a class="small" href="{% url 'ledger:entry_edit' customer.pk row.entry.pk %}">Edit</a>
+                {% endif %}
+              </td>
             </tr>
           {% empty %}
             <tr>
-              <td colspan="5">
+              <td colspan="6">
                 <div class="empty">
                   <div class="empty__title">No entries yet</div>
                   <div>Record a payment or add an old balance using the form.</div>
@@ -101,6 +108,7 @@
               <th class="num">{{ total_debit|money }}</th>
               <th class="num">{{ total_credit|money }}</th>
               <th class="num">{{ closing|money }}</th>
+              <th></th>
             </tr>
           </tfoot>
         {% endif %}

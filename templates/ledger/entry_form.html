@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Edit {{ entry.get_kind_display|lower }} · {{ customer.name }}{% endblock %}
+{% block breadcrumb %}Debt ledger{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Edit {{ entry.get_kind_display|lower }}</h1>
+    <p class="page-sub">
+      {{ customer.name }}
+      {% if entry.reference %} · {{ entry.reference }}{% endif %}
+      · account balance {{ closing|money }}
+    </p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'ledger:detail' customer.pk %}">Back to account</a>
+</div>
+
+<form method="post" style="max-width:620px;">
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="alert alert--error" style="margin-bottom:16px;">{{ form.non_field_errors }}</div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card__head"><span class="card__title">Entry details</span></div>
+    <div class="card__body">
+      {% include "partials/field.html" with field=form.entry_date %}
+      {% if form.direction %}
+        {% include "partials/field.html" with field=form.direction %}
+      {% endif %}
+      {% include "partials/field.html" with field=form.amount %}
+      {% include "partials/field.html" with field=form.description %}
+
+      <p class="small muted" style="margin-bottom:0;">
+        The balance is recalculated as soon as you save. The old values are kept in the
+        audit trail.
+      </p>
+    </div>
+  </div>
+
+  <div class="inline-actions">
+    <button class="btn btn--primary" type="submit">Save changes</button>
+  </div>
+</form>
+
+{% if entry.is_manual %}
+  <div class="card" style="max-width:620px;margin-top:24px;">
+    <div class="card__head"><span class="card__title">Delete this entry</span></div>
+    <div class="card__body">
+      <p class="small muted" style="margin-bottom:12px;">
+        Use this only when the entry should never have existed — for example a payment
+        entered twice. A copy stays in the audit trail.
+      </p>
+      <form
+        method="post"
+        action="{% url 'ledger:entry_delete' customer.pk entry.pk %}"
+        onsubmit="return confirm('Delete this entry? The account balance will change.');"
+      >
+        {% csrf_token %}
+        <button class="btn btn--danger" type="submit">Delete entry</button>
+      </form>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

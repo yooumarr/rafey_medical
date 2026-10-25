@@ -9,17 +9,21 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from billing.models import Customer
 from core.aggregates import ZERO_MONEY
 
-from .forms import AdjustmentForm, CustomerForm, PaymentForm
+from .forms import AdjustmentForm, CustomerForm, EntryEditForm, PaymentForm
+from .models import LedgerEntry
 from .services import (
     LedgerError,
     balance_for,
+    delete_entry,
     record_adjustment,
     record_payment,
     statement_rows,
+    update_entry,
 )
 
 
@@ -151,6 +155,72 @@ def ledger_detail(request, pk: int):
             "total_credit": sum((r["entry"].credit for r in rows), Decimal("0.00")),
         },
     )
+
+
+@login_required
+def entry_edit(request, pk: int, entry_pk: int):
+    customer = get_object_or_404(Customer, pk=pk)
+    entry = get_object_or_404(LedgerEntry, pk=entry_pk, customer=customer)
+
+    if not entry.is_manual:
+        messages.error(
+            request, "This line comes from a bill. Void the bill instead of editing it."
+        )
+        return redirect("ledger:detail", pk=customer.pk)
+
+    initial = {
+        "entry_date": entry.entry_date,
+        "direction": "debit" if entry.debit else "credit",
+        "amount": entry.debit or entry.credit,
+        "description": entry.description,
+    }
+    form = EntryEditForm(request.POST or None, entry=entry, initial=initial)
+
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            update_entry(
+                entry,
+                amount=data["amount"],
+                user=request.user,
+                entry_date=data["entry_date"],
+                description=data["description"],
+                direction=data.get("direction"),
+            )
+        except LedgerError as exc:
+            form.add_error(exc.field or None, exc.message)
+        else:
+            messages.success(
+                request, "Entry updated — the account balance has been recalculated."
+            )
+            return redirect("ledger:detail", pk=customer.pk)
+
+    return render(
+        request,
+        "ledger/entry_form.html",
+        {
+            "customer": customer,
+            "entry": entry,
+            "form": form,
+            "closing": balance_for(customer),
+        },
+    )
+
+
+@login_required
+@require_POST
+def entry_delete(request, pk: int, entry_pk: int):
+    customer = get_object_or_404(Customer, pk=pk)
+    entry = get_object_or_404(LedgerEntry, pk=entry_pk, customer=customer)
+    try:
+        delete_entry(entry, user=request.user)
+    except LedgerError as exc:
+        messages.error(request, exc.message)
+    else:
+        messages.success(
+            request, "Entry deleted — the account balance has been recalculated."
+        )
+    return redirect("ledger:detail", pk=customer.pk)
 
 
 @login_required

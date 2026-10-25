@@ -8,5 +8,15 @@ urlpatterns = [
     path("", views.ledger_list, name="list"),
     path("customers/new/", views.customer_create, name="customer_create"),
     path("<int:pk>/", views.ledger_detail, name="detail"),
+    path(
+        "<int:pk>/entries/<int:entry_pk>/edit/",
+        views.entry_edit,
+        name="entry_edit",
+    ),
+    path(
+        "<int:pk>/entries/<int:entry_pk>/delete/",
+        views.entry_delete,
+        name="entry_delete",
+    ),
     path("<int:pk>/statement/", views.ledger_statement, name="statement"),
 ]

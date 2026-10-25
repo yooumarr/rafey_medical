@@ -13,9 +13,10 @@ from django.utils import timezone
 from core.aggregates import ZERO_MONEY
 from core.models import fiscal_year, next_number
 
-from .models import LedgerEntry
+from .models import LedgerEntry, LedgerEntryChange
 
 MONEY = Decimal("0.01")
+EDITABLE_KINDS = {LedgerEntry.Kind.PAYMENT, LedgerEntry.Kind.ADJUSTMENT}
 
 
 class LedgerError(Exception):
@@ -158,3 +159,105 @@ def record_adjustment(
         credit=amount if direction == "credit" else Decimal("0.00"),
         created_by=user,
     )
+
+
+# ---------------------------------------------------------------------------
+# Correcting manual entries
+# ---------------------------------------------------------------------------
+def _snapshot(entry: LedgerEntry) -> dict:
+    return {
+        "entry_date": entry.entry_date.isoformat(),
+        "kind": entry.kind,
+        "description": entry.description,
+        "debit": str(entry.debit or 0),
+        "credit": str(entry.credit or 0),
+        "reference": entry.reference,
+        "invoice_id": entry.invoice_id,
+    }
+
+
+def _require_manual(entry: LedgerEntry) -> None:
+    if entry.kind not in EDITABLE_KINDS:
+        raise LedgerError(
+            "This line comes from a bill. Void the bill instead of editing it here."
+        )
+
+
+@transaction.atomic
+def update_entry(
+    entry: LedgerEntry,
+    *,
+    amount,
+    user=None,
+    entry_date: date | None = None,
+    description: str = "",
+    direction: str | None = None,
+) -> LedgerEntry:
+    """Correct a payment or adjustment; the old values go to the audit log."""
+    entry = LedgerEntry.objects.select_for_update().get(pk=entry.pk)
+    _require_manual(entry)
+
+    amount = as_money(amount)
+    if amount <= 0:
+        raise LedgerError("Enter an amount greater than zero.", field="amount")
+
+    description = (description or "").strip()
+    if entry.kind == LedgerEntry.Kind.ADJUSTMENT and not description:
+        raise LedgerError("Write what this entry is for.", field="description")
+
+    if entry.kind == LedgerEntry.Kind.PAYMENT:
+        debit, credit = Decimal("0.00"), amount
+    else:
+        direction = direction or ("debit" if entry.debit else "credit")
+        if direction not in {"debit", "credit"}:
+            raise LedgerError("Choose what the entry does.", field="direction")
+        debit, credit = (
+            (amount, Decimal("0.00"))
+            if direction == "debit"
+            else (Decimal("0.00"), amount)
+        )
+
+    before = _snapshot(entry)
+    entry.entry_date = entry_date or entry.entry_date
+    entry.description = description[:200]
+    entry.debit = debit
+    entry.credit = credit
+    entry.edited_at = timezone.now()
+    entry.edited_by = user
+    entry.save(
+        update_fields=[
+            "entry_date",
+            "description",
+            "debit",
+            "credit",
+            "edited_at",
+            "edited_by",
+            "updated_at",
+        ]
+    )
+    LedgerEntryChange.objects.create(
+        customer_id=entry.customer_id,
+        entry_id=entry.pk,
+        entry_kind=entry.kind,
+        action=LedgerEntryChange.Action.EDIT,
+        before=before,
+        after=_snapshot(entry),
+        changed_by=user,
+    )
+    return entry
+
+
+@transaction.atomic
+def delete_entry(entry: LedgerEntry, *, user=None) -> None:
+    """Remove a wrong payment/adjustment, keeping a copy in the audit log."""
+    entry = LedgerEntry.objects.select_for_update().get(pk=entry.pk)
+    _require_manual(entry)
+    LedgerEntryChange.objects.create(
+        customer_id=entry.customer_id,
+        entry_id=entry.pk,
+        entry_kind=entry.kind,
+        action=LedgerEntryChange.Action.DELETE,
+        before=_snapshot(entry),
+        changed_by=user,
+    )
+    LedgerEntry.objects.filter(pk=entry.pk).delete()
