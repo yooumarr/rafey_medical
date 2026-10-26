@@ -319,7 +319,10 @@ def entry_create(request, pk: int):
         else:
             messages.success(
                 request,
-                f"Entry of ₹{entry.debit:.2f} added for {customer.name}.",
+                (
+                    f"Entry of ₹{entry.debit:.2f} added for {customer.name}. "
+                    f"Total now ₹{balance_for(customer):.2f}."
+                ),
             )
             return redirect("ledger:detail", pk=customer.pk)
 

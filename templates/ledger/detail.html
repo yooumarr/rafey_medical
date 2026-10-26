@@ -284,6 +284,10 @@
     <p class="small muted" style="margin:0 0 14px;">{{ customer.name }}</p>
 
     <div class="summary-row">
+      <span>Total amount</span>
+      <strong>{{ total_amount|money }}</strong>
+    </div>
+    <div class="summary-row">
       <span>Medicine</span>
       <strong>{{ medicine_total|money }}</strong>
     </div>

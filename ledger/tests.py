@@ -577,6 +577,28 @@ class LedgerTestCase(TestCase):
             response, '<span class="badge badge--danger">On credit</span>'
         )
 
+    def test_each_added_entry_adds_to_the_total_amount(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = None
+        for amount in ("100.00", "50.00", "25.00"):
+            response = self.client.post(
+                f"/ledger/{customer.pk}/entries/new/",
+                {
+                    "entry_date": "2026-10-26",
+                    "entry_type": LedgerEntry.Type.MEDICINE,
+                    "amount": amount,
+                },
+                follow=True,
+            )
+            self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(balance_for(customer), Decimal("175.00"))
+        self.assertEqual(response.context["total_amount"], Decimal("175.00"))
+        self.assertContains(response, "₹175.00")
+        self.assertContains(response, "Total now ₹175.00.")
+
     def test_account_page_shows_amount_pending_and_opened_date(self):
         invoice = self.sell(units=2)
         customer = invoice.customer
@@ -680,9 +702,11 @@ class LedgerTestCase(TestCase):
         self.assertContains(response, 'id="total-details-title"')
         self.assertContains(response, "Total amount details")
         start = html.index('id="total-details-title"')
-        modal = html[start:start + 1200]
+        modal = html[start:start + 1400]
+        self.assertIn("Total amount", modal)
         self.assertIn("Medicine", modal)
         self.assertIn("General", modal)
+        self.assertIn("250.00", modal)
         self.assertIn("170.00", modal)
         self.assertIn("80.00", modal)
 
