@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from billing.models import Customer
+from billing.models import Customer, Invoice
 from core.aggregates import ZERO_MONEY
 
 from .forms import (
@@ -161,9 +161,13 @@ def _detail_context(
     advance = customer.advance_paid
     pending = advance - closing
     amount_due = max(closing - advance, Decimal("0.00"))
+    invoice_history = customer.invoices.filter(
+        status__in=[Invoice.Status.FINAL, Invoice.Status.VOID]
+    ).order_by("-issued_at", "-id")
     return {
         "customer": customer,
         "rows": rows,
+        "invoice_history": invoice_history,
         "closing": closing,
         # The gross debt on the account, never negative.
         "total_amount": max(closing, Decimal("0.00")),

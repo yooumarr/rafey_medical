@@ -279,6 +279,9 @@ shows **Total Amount** as the outstanding debt, and **Amount pending** as the si
 `advance_paid - balance` with the direction in its caption (credit with the shop or cash
 to pay). `Customer.ledger_opened_on` is the date the current record started;
 it is set when the customer joins the ledger and moves to today when the record is cleared.
+The live **Entries** table is paired with a permanent **Account History** list of every
+finalised or voided invoice for the customer, linking each bill number and showing how it
+was paid when it was made. Clearing the ledger does not remove those bills.
 Manual entries can be edited or deleted (old values go to `LedgerEntryChange`); bill lines
 are locked to their invoice. Older `payment`/`adjustment` rows remain readable. Invoice allocation,
 aging and reminders stay on the roadmap; suppliers will attach to the same table when

@@ -61,9 +61,10 @@
   </div>
 </div>
 
-<div class="card" x-data="{ adding: {{ show_entry_form|yesno:'true,false' }} }">
+<div class="ledger-cols">
+<div class="card ledger-cols__main" x-data="{ adding: {{ show_entry_form|yesno:'true,false' }} }">
   <div class="card__head">
-    <span class="card__title">Account history</span>
+    <span class="card__title">Entries</span>
     <span class="small muted">
       {{ rows|length }} entr{{ rows|length|pluralize:"y,ies" }} ·
       <a href="{% url 'ledger:statement' customer.pk %}">Statement</a>
@@ -191,6 +192,48 @@
   >
     {% csrf_token %}
   </form>
+</div>
+
+<div class="card">
+  <div class="card__head">
+    <span class="card__title">Account History</span>
+    <span class="small muted">{{ invoice_history|length }} bill{{ invoice_history|length|pluralize }}</span>
+  </div>
+
+  <div class="invoice-history">
+    {% for invoice in invoice_history %}
+      <a class="invoice-history__row" href="{% url 'billing:invoice_detail' invoice.pk %}">
+        <span class="invoice-history__main">
+          <strong>{{ invoice.number|default:"Draft" }}</strong>
+          <span class="small muted">{{ invoice.issued_at|date:"j M Y" }}</span>
+        </span>
+        <span class="invoice-history__side">
+          <span class="small">{{ invoice.total|money }}</span>
+          {% if invoice.status == "void" %}
+            <span class="badge badge--muted">Voided</span>
+          {% elif invoice.balance_due <= 0 %}
+            <span class="badge badge--ok">Paid</span>
+          {% elif invoice.amount_paid > 0 %}
+            <span class="badge badge--warn">Part paid</span>
+          {% else %}
+            <span class="badge badge--danger">On credit</span>
+          {% endif %}
+        </span>
+      </a>
+    {% empty %}
+      <div class="empty">
+        <div class="empty__title">No previous bills</div>
+        <div>Bills made for this customer will appear here.</div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if invoice_history %}
+    <div class="small muted" style="padding:10px 18px;border-top:1px solid var(--line);">
+      How each bill was settled when it was made.
+    </div>
+  {% endif %}
+</div>
 </div>
 
 <div class="modal" x-show="payOpen" x-cloak @keydown.escape.window="payOpen = false">

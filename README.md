@@ -52,6 +52,11 @@ Debt ledger (phase 2):
   password; wiped lines stay in the audit trail. When the advance already covers the
   balance, the pop-up offers **Clear record** without taking cash.
 * **Statement** — printable A4 statement, still available from the account history header.
+* **Entries and Account History** — the live ledger lines sit in an **Entries** card beside a
+  permanent **Account History** list. Every bill for the customer appears there with its
+  bill number, date, total and payment status when it was made (Paid, Part paid, On credit
+  or Voided); the bill number links to the invoice. This list survives **Clear record**,
+  so old bills can still be found after the account is reset.
 * **Voiding a bill** adds a reversing credit on the account, so the debt disappears with
   the stock reversal; the original debit stays in history.
 * **Corrections** — a manual entry can be edited or deleted if it was typed wrong. Every
@@ -111,7 +116,7 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-78 tests cover the rules that must never break: stock deduction, FEFO splitting,
+80 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
 ledger (unpaid bills posting, void reversal, advances, running balance, append-only).

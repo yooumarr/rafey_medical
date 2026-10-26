@@ -454,6 +454,52 @@ class LedgerTestCase(TestCase):
         self.assertContains(response, "Receive payment")
         self.assertNotContains(response, "Print statement")
 
+    def test_account_history_lists_bills_with_payment_status(self):
+        paid = self.sell(units=1, paid=Decimal("100.00"))
+        customer = paid.customer
+        self.sell(units=1, paid=Decimal("50.00"))  # part paid
+        self.sell(units=1)  # on credit
+        voided = self.sell(units=1, paid=Decimal("100.00"))
+        void_invoice(voided, user=self.user, reason="Returned")
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+
+        self.assertContains(response, '<span class="card__title">Entries</span>')
+        self.assertNotContains(
+            response, '<span class="card__title">Account history</span>'
+        )
+        self.assertContains(response, '<span class="card__title">Account History</span>')
+        self.assertContains(response, '<span class="badge badge--ok">Paid</span>')
+        self.assertContains(response, '<span class="badge badge--warn">Part paid</span>')
+        self.assertContains(
+            response, '<span class="badge badge--danger">On credit</span>'
+        )
+        self.assertContains(response, '<span class="badge badge--muted">Voided</span>')
+
+        for invoice in customer.invoices.all():
+            self.assertContains(response, invoice.number)
+            self.assertContains(response, f"/billing/{invoice.pk}/")
+
+    def test_account_history_survives_clearing_the_ledger(self):
+        invoice = self.sell(units=2)  # on credit
+        customer = invoice.customer
+        customer.advance_paid = Decimal("500.00")
+        customer.save(update_fields=["advance_paid"])
+        self.client.force_login(self.user)
+
+        self.client.post(
+            f"/ledger/{customer.pk}/receive/",
+            {"print": "0", "clear_record": "on", "password": "x"},
+        )
+
+        self.assertFalse(LedgerEntry.objects.filter(customer=customer).exists())
+        response = self.client.get(f"/ledger/{customer.pk}/")
+        self.assertContains(response, invoice.number)
+        self.assertContains(
+            response, '<span class="badge badge--danger">On credit</span>'
+        )
+
     def test_account_page_shows_amount_pending_and_opened_date(self):
         invoice = self.sell(units=2)
         customer = invoice.customer

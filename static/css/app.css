@@ -853,6 +853,58 @@ table.table {
   align-items: start;
 }
 
+/* Ledger account: Entries take the width of the first two stat cards, with
+   the permanent bill history under the advance card. */
+.ledger-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.ledger-cols__main {
+  grid-column: span 2;
+  min-width: 0;
+}
+
+.invoice-history {
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.invoice-history__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+
+.invoice-history__row:last-child {
+  border-bottom: 0;
+}
+
+.invoice-history__row:hover {
+  background: var(--surface-2);
+}
+
+.invoice-history__main,
+.invoice-history__side {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.invoice-history__side {
+  align-items: flex-end;
+  text-align: right;
+  flex-shrink: 0;
+}
+
 /* ------------------------------------------------------------------ */
 /* Billing counter                                                     */
 /* ------------------------------------------------------------------ */
@@ -1511,8 +1563,13 @@ table.table {
   }
 
   .stats,
-  .grid-two {
+  .grid-two,
+  .ledger-cols {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ledger-cols__main {
+    grid-column: auto;
   }
 
   .form-grid,
