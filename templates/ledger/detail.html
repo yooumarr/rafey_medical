@@ -39,16 +39,16 @@
   <div class="stat">
     <div class="stat__label">Total Amount</div>
     <div class="stat__value" {% if total_amount > 0 %}style="color:var(--warn);"{% endif %}>{{ total_amount|money }}</div>
-    <div class="stat__meta">
-      {% if total_amount > 0 %}Total debt on this account{% else %}Nothing owed{% endif %}
+    <div class="stat__meta stat__meta--row">
+      <span>{% if total_amount > 0 %}Total debt on this account{% else %}Nothing owed{% endif %}</span>
+      <button
+        class="btn btn--ghost btn--sm"
+        type="button"
+        @click="detailsOpen = true"
+      >
+        View details
+      </button>
     </div>
-    <button
-      class="btn btn--ghost btn--sm stat__action"
-      type="button"
-      @click="detailsOpen = true"
-    >
-      View details
-    </button>
   </div>
   <div class="stat">
     <div class="stat__label">Amount pending</div>
@@ -62,9 +62,12 @@
   <div class="stat">
     <div class="stat__label">Advance received</div>
     <div class="stat__value">{{ customer.advance_paid|money }}</div>
-    <div class="stat__meta">
-      Paid in advance for future purchases ·
-      <a href="{% url 'ledger:advance_edit' customer.pk %}">Edit</a>
+    <div class="stat__meta stat__meta--row">
+      <span>Paid in advance for future purchases</span>
+      <a
+        class="btn btn--ghost btn--sm"
+        href="{% url 'ledger:advance_edit' customer.pk %}"
+      >Edit</a>
     </div>
   </div>
 </div>

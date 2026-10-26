@@ -609,6 +609,27 @@ class LedgerTestCase(TestCase):
         self.assertContains(response, "Clear record")
         self.assertNotContains(response, "Accept payment")
 
+    def test_stat_actions_sit_beside_their_captions_as_buttons(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+
+        html = response.content.decode()
+        start = html.index('<div class="stat__meta stat__meta--row">')
+        meta = html[start:start + 700]
+        self.assertIn("Nothing owed", meta)
+        self.assertIn("View details", meta)
+        self.assertLess(meta.index("Nothing owed"), meta.index("View details"))
+        self.assertContains(
+            response,
+            (
+                f'<a class="btn btn--ghost btn--sm" '
+                f'href="/ledger/{customer.pk}/advance/">Edit</a>'
+            ),
+            html=True,
+        )
+
     def test_total_amount_details_split_medicine_and_general(self):
         invoice = self.sell(units=2)  # 200 medicine debt
         customer = invoice.customer

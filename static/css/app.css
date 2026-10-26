@@ -904,8 +904,11 @@ table.table {
   color: var(--ink-2);
 }
 
-.stat__action {
-  margin-top: 10px;
+.stat__meta--row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .grid-two {
