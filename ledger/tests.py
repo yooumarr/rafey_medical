@@ -482,7 +482,9 @@ class LedgerTestCase(TestCase):
 
         self.assertContains(response, 'id="entry-create-form"')
         self.assertContains(response, "<th>Type</th>")
+        self.assertNotContains(response, "<th>Debit</th>")
         self.assertContains(response, "<th>Notes</th>")
+        self.assertContains(response, ">Amount</span>")
         self.assertContains(
             response,
             '<option value="medicine" selected>Medicine</option>',

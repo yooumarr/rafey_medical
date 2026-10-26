@@ -39,7 +39,7 @@ Debt ledger (phase 2):
   a **Type** (**Medicine** or **General**, with Medicine preselected) and optional
   notes. The button sits in the account history table after the last entry; it
   opens an editable row right there with **Add** / **Cancel**, no page change.
-  The Entries table shows date, type, debit, balance and notes, with notes last.
+  The Entries table shows date, type, balance and notes, with notes last.
 * **Advance received** — some customers pay before buying and then keep taking medicines.
   Their account shows the amount held by the shop, with an **Edit** button to set it or
   reduce it as the advance is used. **Total Amount** is the debt on the account, while

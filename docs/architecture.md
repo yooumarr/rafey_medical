@@ -224,12 +224,12 @@ Instead: **one party ledger, append-only.** This is the notebook page, made quer
 `Party(id, name, phone, address, type ∈ {customer, distributor}, credit_days,
 is_active)`
 
-`LedgerEntry(id, party FK, entry_date, entry_type, debit NUMERIC, credit NUMERIC,
+`LedgerEntry(id, party FK, entry_date, kind, debit NUMERIC, credit NUMERIC,
 invoice FK NULL, payment FK NULL, note, created_by, created_at, reversal_of FK NULL)`
 
 ```
-entry_type ∈ {OPENING, SALE, PAYMENT, SALES_RETURN, PURCHASE, SUPPLIER_PAYMENT,
-              WRITE_OFF, ADJUSTMENT}
+kind ∈ {OPENING, SALE, PAYMENT, SALES_RETURN, PURCHASE, SUPPLIER_PAYMENT,
+        WRITE_OFF, ADJUSTMENT}
 
 balance(party) = SUM(debit) - SUM(credit)      -- positive = they owe you
 ```
@@ -239,7 +239,7 @@ Everything the notebook does becomes a query:
 | Notebook action | System action |
 |---|---|
 | Write the person's name at the top of a page | `Party` |
-| Add a debt line under the name | `LedgerEntry(entry_type=SALE, debit=amount)` |
+| Add a debt line under the name | `LedgerEntry(kind=SALE, debit=amount)` |
 | Add up the list on a calculator | `SELECT SUM(…)` — but automatic, always right |
 | "You owe 12,450" | Statement PDF / WhatsApp text with every line + date |
 
