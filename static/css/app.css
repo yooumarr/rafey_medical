@@ -763,10 +763,19 @@ table.table {
 }
 
 .alerts {
+  position: fixed;
+  top: calc(64px + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 18px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  margin: 0;
+  pointer-events: none;
 }
 
 .alert {
@@ -778,6 +787,45 @@ table.table {
   font-size: 13.5px;
   border: 1px solid var(--line);
   background: var(--surface);
+}
+
+.alerts .alert {
+  width: max-content;
+  max-width: 100%;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+.alert__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.alert__close {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0 -4px 0 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.alert__close:hover {
+  opacity: 1;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.alert__close:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+  opacity: 1;
 }
 
 .alert--success {

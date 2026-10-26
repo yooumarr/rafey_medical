@@ -40,10 +40,24 @@
 
       <main class="content">
         {% if messages %}
-          <div class="alerts">
+          <div class="alerts" aria-live="polite">
             {% for message in messages %}
-              <div class="alert alert--{% if message.tags == 'error' %}error{% elif message.tags == 'warning' %}warning{% elif message.tags == 'success' %}success{% else %}info{% endif %}">
-                {{ message }}
+              <div
+                class="alert alert--{% if message.tags == 'error' %}error{% elif message.tags == 'warning' %}warning{% elif message.tags == 'success' %}success{% else %}info{% endif %}"
+                x-data="{ show: true }"
+                x-show="show"
+                x-init="setTimeout(() => show = false, 5000)"
+                x-transition.opacity.duration.200ms
+              >
+                <span class="alert__text">{{ message }}</span>
+                <button
+                  class="alert__close"
+                  type="button"
+                  @click="show = false"
+                  aria-label="Dismiss message"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
               </div>
             {% endfor %}
           </div>
