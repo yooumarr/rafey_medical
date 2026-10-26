@@ -106,7 +106,7 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-73 tests cover the rules that must never break: stock deduction, FEFO splitting,
+74 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
 ledger (unpaid bills posting, void reversal, advances, running balance, append-only).

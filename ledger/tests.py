@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils.formats import date_format
 
 from billing.models import Customer
 from billing.services import BillingError, create_invoice, void_invoice
@@ -451,6 +452,28 @@ class LedgerTestCase(TestCase):
 
         self.assertContains(response, "Receive payment")
         self.assertNotContains(response, "Print statement")
+
+    def test_account_page_shows_net_charged_and_opened_date(self):
+        invoice = self.sell(units=2)
+        customer = invoice.customer
+        record_payment(customer, Decimal("50.00"), user=self.user)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+        html = response.content.decode()
+
+        self.assertNotContains(response, "Outstanding")
+        self.assertContains(response, "Charged")
+        self.assertContains(response, "Advance received")
+
+        # Charged is what is still owed (200 billed - 50 paid), not the gross 200.
+        start = html.index('<div class="stat__label">Charged</div>')
+        charged = html[start:start + 400]
+        self.assertIn("₹150.00", charged)
+        self.assertNotIn("₹200.00", charged)
+
+        opened = date_format(customer.created_at, "j M Y")
+        self.assertContains(response, f"since {opened}")
 
     def test_receive_payment_clears_the_balance(self):
         invoice = self.sell(units=2)

@@ -820,6 +820,10 @@ table.table {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.stats--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .stat__label {
   font-size: 12px;
   font-weight: 600;

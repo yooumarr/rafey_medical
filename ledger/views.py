@@ -159,7 +159,6 @@ def _detail_context(
         "customer": customer,
         "rows": rows,
         "closing": balance_for(customer),
-        "total_debit": sum((r["entry"].debit for r in rows), Decimal("0.00")),
         "entry_form": entry_form
         or EntryCreateForm(initial={"entry_date": timezone.localdate()}),
         "show_entry_form": show_entry_form,
@@ -398,7 +397,6 @@ def ledger_statement(request, pk: int):
             "customer": customer,
             "rows": rows,
             "closing": balance_for(customer),
-            "total_debit": sum((r["entry"].debit for r in rows), Decimal("0.00")),
             "auto_print": request.GET.get("print") == "1",
         },
     )

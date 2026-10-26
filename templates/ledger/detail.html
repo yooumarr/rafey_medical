@@ -13,7 +13,10 @@
 >
 <div class="page-head">
   <div>
-    <h1 class="page-title">{{ customer.name }}</h1>
+    <h1 class="page-title">
+      {{ customer.name }}
+      <span class="small muted" style="font-weight:500;">· since {{ customer.created_at|date:"j M Y" }}</span>
+    </h1>
     <p class="page-sub">
       {% if customer.phone %}{{ customer.phone }}{% endif %}
       {% if customer.phone and customer.address %} · {% endif %}
@@ -31,20 +34,15 @@
   </div>
 </div>
 
-<div class="stats">
+<div class="stats stats--2">
   <div class="stat">
-    <div class="stat__label">Outstanding</div>
+    <div class="stat__label">Charged</div>
     <div class="stat__value" {% if closing > 0 %}style="color:var(--warn);"{% endif %}>{{ closing|money }}</div>
     <div class="stat__meta">
       {% if closing > 0 %}Customer owes the shop
       {% elif closing < 0 %}Shop owes the customer
       {% else %}Account settled{% endif %}
     </div>
-  </div>
-  <div class="stat">
-    <div class="stat__label">Charged</div>
-    <div class="stat__value">{{ total_debit|money }}</div>
-    <div class="stat__meta">Total billed to this account</div>
   </div>
   <div class="stat">
     <div class="stat__label">Advance received</div>
