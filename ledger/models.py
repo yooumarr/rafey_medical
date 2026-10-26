@@ -152,3 +152,45 @@ class LedgerEntryChange(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.get_action_display()} · {self.customer} · entry {self.entry_id}"
+
+
+class PaymentReceipt(TimeStampedModel):
+    """A receipt that survives the payment entry and a cleared ledger."""
+
+    customer = models.ForeignKey(
+        "billing.Customer",
+        on_delete=models.PROTECT,
+        related_name="payment_receipts",
+    )
+    entry = models.OneToOneField(
+        LedgerEntry,
+        on_delete=models.SET_NULL,
+        related_name="receipt",
+        null=True,
+        blank=True,
+    )
+    reference = models.CharField(max_length=32, unique=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    # The advance used up when this receipt closed the account.
+    advance_applied = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    received_on = models.DateField(default=timezone.localdate, db_index=True)
+    cleared = models.BooleanField(default=False)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="ledger_receipts_created",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ["-received_on", "-id"]
+        indexes = [models.Index(fields=["customer", "received_on"])]
+
+    def __str__(self) -> str:
+        return f"{self.reference} · {self.customer} · {self.amount}"

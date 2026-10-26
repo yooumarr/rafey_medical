@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -16,7 +17,7 @@ from catalog.models import Manufacturer, Product
 from core.models import fiscal_year
 from inventory.services import add_stock
 
-from .models import LedgerEntry, LedgerEntryChange
+from .models import LedgerEntry, LedgerEntryChange, PaymentReceipt
 from .services import (
     LedgerError,
     balance_for,
@@ -575,6 +576,83 @@ class LedgerTestCase(TestCase):
         receipt = self.client.get(response.url)
         self.assertContains(receipt, "Payment receipt")
         self.assertContains(receipt, "200.00")
+
+    def test_every_payment_gets_a_permanent_receipt_record(self):
+        invoice = self.sell(units=2)
+        customer = invoice.customer
+        self.client.force_login(self.user)
+
+        self.client.post(f"/ledger/{customer.pk}/receive/", {"print": "0"})
+
+        payment = LedgerEntry.objects.get(kind=LedgerEntry.Kind.PAYMENT)
+        receipt = PaymentReceipt.objects.get()
+        self.assertEqual(receipt.reference, payment.reference)
+        self.assertEqual(receipt.amount, Decimal("200.00"))
+        self.assertEqual(receipt.entry, payment)
+        self.assertFalse(receipt.cleared)
+        self.assertIsNone(receipt.voided_at)
+
+    def test_cleared_receipt_appears_in_account_history(self):
+        invoice = self.sell(units=2)
+        customer = invoice.customer
+        self.client.force_login(self.user)
+
+        self.client.post(
+            f"/ledger/{customer.pk}/receive/",
+            {"print": "1", "clear_record": "on", "password": "x"},
+        )
+
+        receipt = PaymentReceipt.objects.get()
+        self.assertTrue(receipt.cleared)
+        self.assertIsNone(receipt.entry)
+        self.assertIsNone(receipt.voided_at)
+        self.assertEqual(receipt.amount, Decimal("200.00"))
+
+        page = self.client.get(f"/ledger/{customer.pk}/")
+        self.assertContains(page, receipt.reference)
+        self.assertContains(page, '<span class="badge badge--ok">Cleared</span>')
+        self.assertContains(page, f"/ledger/{customer.pk}/receipt/?t=")
+
+        match = re.search(
+            rf'href="(/ledger/{customer.pk}/receipt/\?t=[^"]+)"',
+            page.content.decode(),
+        )
+        self.assertIsNotNone(match)
+        opened = self.client.get(match.group(1))
+        self.assertContains(opened, "Payment receipt")
+        self.assertContains(opened, receipt.reference)
+        self.assertContains(opened, "Account cleared")
+
+    def test_editing_a_payment_updates_its_receipt(self):
+        invoice = self.sell(units=2)
+        payment = record_payment(invoice.customer, Decimal("50.00"), user=self.user)
+        receipt = PaymentReceipt.objects.get(entry=payment)
+
+        update_entry(
+            payment,
+            amount=Decimal("75.00"),
+            user=self.user,
+            description="Cash corrected",
+        )
+
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.amount, Decimal("75.00"))
+
+    def test_deleting_a_payment_marks_its_receipt_void(self):
+        invoice = self.sell(units=2)
+        customer = invoice.customer
+        payment = record_payment(customer, Decimal("50.00"), user=self.user)
+        receipt = PaymentReceipt.objects.get(entry=payment)
+        self.client.force_login(self.user)
+
+        delete_entry(payment, user=self.user)
+
+        receipt.refresh_from_db()
+        self.assertIsNotNone(receipt.voided_at)
+        self.assertIsNone(receipt.entry)
+        page = self.client.get(f"/ledger/{customer.pk}/")
+        self.assertContains(page, receipt.reference)
+        self.assertContains(page, '<span class="badge badge--muted">Voided</span>')
 
     def test_receive_payment_collects_only_the_amount_left_after_advance(self):
         invoice = self.sell(units=2)  # owes 200

@@ -28,7 +28,7 @@ from .forms import (
     EntryEditForm,
     ReceivePaymentForm,
 )
-from .models import LedgerEntry
+from .models import LedgerEntry, PaymentReceipt
 from .services import (
     LedgerError,
     balance_for,
@@ -39,6 +39,36 @@ from .services import (
     statement_rows,
     update_entry,
 )
+
+RECEIPT_SALT = "ledger-payment-receipt"
+
+
+def _receipt_url(
+    *,
+    customer_id,
+    amount,
+    advance,
+    reference,
+    cleared,
+    paid_on,
+    voided=False,
+    received_by="",
+):
+    token = signing.dumps(
+        {
+            "customer": customer_id,
+            "amount": str(amount),
+            "advance": str(advance),
+            "reference": reference,
+            "cleared": cleared,
+            "voided": voided,
+            "received_by": received_by,
+            "date": paid_on.isoformat(),
+        },
+        salt=RECEIPT_SALT,
+    )
+    base = reverse("ledger:payment_receipt", args=[customer_id])
+    return f"{base}?t={quote(token)}"
 
 
 def _customers_with_balance():
@@ -161,13 +191,50 @@ def _detail_context(
     advance = customer.advance_paid
     pending = advance - closing
     amount_due = max(closing - advance, Decimal("0.00"))
-    invoice_history = customer.invoices.filter(
+    history = []
+    for invoice in customer.invoices.filter(
         status__in=[Invoice.Status.FINAL, Invoice.Status.VOID]
-    ).order_by("-issued_at", "-id")
+    ):
+        when = (
+            invoice.issued_at.date()
+            if invoice.issued_at
+            else invoice.created_at.date()
+        )
+        history.append(
+            {
+                "kind": "bill",
+                "date": when,
+                "id": invoice.pk,
+                "invoice": invoice,
+            }
+        )
+    for receipt in customer.payment_receipts.select_related("created_by"):
+        receiver = receipt.created_by
+        history.append(
+            {
+                "kind": "receipt",
+                "date": receipt.received_on,
+                "id": receipt.pk,
+                "receipt": receipt,
+                "url": _receipt_url(
+                    customer_id=customer.pk,
+                    amount=receipt.amount,
+                    advance=receipt.advance_applied,
+                    reference=receipt.reference,
+                    cleared=receipt.cleared,
+                    paid_on=receipt.received_on,
+                    voided=bool(receipt.voided_at),
+                    received_by=(
+                        receiver.get_full_name() or receiver.username if receiver else ""
+                    ),
+                ),
+            }
+        )
+    history.sort(key=lambda row: (row["date"], row["id"]), reverse=True)
     return {
         "customer": customer,
         "rows": rows,
-        "invoice_history": invoice_history,
+        "history": history,
         "closing": closing,
         # The gross debt on the account, never negative.
         "total_amount": max(closing, Decimal("0.00")),
@@ -245,9 +312,6 @@ def entry_create(request, pk: int):
     )
 
 
-RECEIPT_SALT = "ledger-payment-receipt"
-
-
 @login_required
 @require_POST
 def receive_payment(request, pk: int):
@@ -286,6 +350,12 @@ def receive_payment(request, pk: int):
             return redirect("ledger:detail", pk=customer.pk)
 
         if clear_record:
+            if payment is not None:
+                PaymentReceipt.objects.filter(entry=payment).update(
+                    cleared=True,
+                    advance_applied=advance,
+                    voided_at=None,
+                )
             clear_entries(customer, user=request.user)
 
     if clear_record:
@@ -304,19 +374,19 @@ def receive_payment(request, pk: int):
     if not wants_print or payment is None:
         return redirect("ledger:detail", pk=customer.pk)
 
-    token = signing.dumps(
-        {
-            "customer": customer.pk,
-            "amount": str(amount),
-            "advance": str(advance if clear_record and amount > 0 else Decimal("0.00")),
-            "reference": payment.reference,
-            "cleared": clear_record,
-            "date": timezone.localdate().isoformat(),
-        },
-        salt=RECEIPT_SALT,
+    return redirect(
+        _receipt_url(
+            customer_id=customer.pk,
+            amount=amount,
+            advance=advance if clear_record and amount > 0 else Decimal("0.00"),
+            reference=payment.reference,
+            cleared=clear_record,
+            paid_on=timezone.localdate(),
+            received_by=(
+                request.user.get_full_name() or request.user.username
+            ),
+        )
     )
-    receipt_url = reverse("ledger:payment_receipt", args=[customer.pk])
-    return redirect(f"{receipt_url}?t={quote(token)}")
 
 
 @login_required
@@ -346,6 +416,8 @@ def payment_receipt(request, pk: int):
             "advance_applied": Decimal(receipt.get("advance", "0")),
             "reference": receipt.get("reference", ""),
             "cleared": bool(receipt.get("cleared")),
+            "voided": bool(receipt.get("voided")),
+            "received_by": receipt.get("received_by", ""),
             "paid_on": date.fromisoformat(receipt["date"]),
         },
     )

@@ -13,7 +13,7 @@ from django.utils import timezone
 from core.aggregates import ZERO_MONEY
 from core.models import fiscal_year, next_number
 
-from .models import LedgerEntry, LedgerEntryChange
+from .models import LedgerEntry, LedgerEntryChange, PaymentReceipt
 
 MONEY = Decimal("0.01")
 EDITABLE_KINDS = {LedgerEntry.Kind.PAYMENT, LedgerEntry.Kind.ADJUSTMENT}
@@ -122,7 +122,7 @@ def record_payment(
     when = paid_on or timezone.localdate()
     fy = fiscal_year(when)
     reference = next_number(key=f"RCPT-{fy}", prefix=f"RCPT-{fy}-", width=4)
-    return LedgerEntry.objects.create(
+    entry = LedgerEntry.objects.create(
         customer=customer,
         entry_date=when,
         kind=LedgerEntry.Kind.PAYMENT,
@@ -131,6 +131,15 @@ def record_payment(
         reference=reference,
         created_by=user,
     )
+    PaymentReceipt.objects.create(
+        customer=customer,
+        entry=entry,
+        reference=reference,
+        amount=amount,
+        received_on=when,
+        created_by=user,
+    )
+    return entry
 
 
 @transaction.atomic
@@ -237,6 +246,11 @@ def update_entry(
             "updated_at",
         ]
     )
+    if entry.kind == LedgerEntry.Kind.PAYMENT:
+        PaymentReceipt.objects.filter(entry=entry).update(
+            amount=amount,
+            received_on=entry.entry_date,
+        )
     LedgerEntryChange.objects.create(
         customer_id=entry.customer_id,
         entry_id=entry.pk,
@@ -254,6 +268,11 @@ def delete_entry(entry: LedgerEntry, *, user=None) -> None:
     """Remove a wrong payment/adjustment, keeping a copy in the audit log."""
     entry = LedgerEntry.objects.select_for_update().get(pk=entry.pk)
     _require_manual(entry)
+    if entry.kind == LedgerEntry.Kind.PAYMENT:
+        PaymentReceipt.objects.filter(entry=entry).update(
+            voided_at=timezone.now(),
+            cleared=False,
+        )
     LedgerEntryChange.objects.create(
         customer_id=entry.customer_id,
         entry_id=entry.pk,
@@ -278,6 +297,14 @@ def clear_entries(customer, *, user=None) -> int:
     history is deliberate; the audit rows preserve what was wiped.
     """
     entries = list(customer.ledger_entries.select_for_update())
+    payment_ids = [
+        entry.pk for entry in entries if entry.kind == LedgerEntry.Kind.PAYMENT
+    ]
+    if payment_ids:
+        PaymentReceipt.objects.filter(entry_id__in=payment_ids).update(
+            cleared=True,
+            voided_at=None,
+        )
     for entry in entries:
         LedgerEntryChange.objects.create(
             customer_id=customer.pk,

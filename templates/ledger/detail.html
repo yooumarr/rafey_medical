@@ -197,40 +197,63 @@
 <div class="card">
   <div class="card__head">
     <span class="card__title">Account History</span>
-    <span class="small muted">{{ invoice_history|length }} bill{{ invoice_history|length|pluralize }}</span>
+    <span class="small muted">{{ history|length }} record{{ history|length|pluralize }}</span>
   </div>
 
   <div class="invoice-history">
-    {% for invoice in invoice_history %}
-      <a class="invoice-history__row" href="{% url 'billing:invoice_detail' invoice.pk %}">
-        <span class="invoice-history__main">
-          <strong>{{ invoice.number|default:"Draft" }}</strong>
-          <span class="small muted">{{ invoice.issued_at|date:"j M Y" }}</span>
-        </span>
-        <span class="invoice-history__side">
-          <span class="small">{{ invoice.total|money }}</span>
-          {% if invoice.status == "void" %}
-            <span class="badge badge--muted">Voided</span>
-          {% elif invoice.balance_due <= 0 %}
-            <span class="badge badge--ok">Paid</span>
-          {% elif invoice.amount_paid > 0 %}
-            <span class="badge badge--warn">Part paid</span>
-          {% else %}
-            <span class="badge badge--danger">On credit</span>
-          {% endif %}
-        </span>
-      </a>
+    {% for row in history %}
+      {% if row.kind == "bill" %}
+        {% with invoice=row.invoice %}
+          <a class="invoice-history__row" href="{% url 'billing:invoice_detail' invoice.pk %}">
+            <span class="invoice-history__main">
+              <strong>{{ invoice.number|default:"Draft" }}</strong>
+              <span class="small muted">Bill · {{ row.date|date:"j M Y" }}</span>
+            </span>
+            <span class="invoice-history__side">
+              <span class="small">{{ invoice.total|money }}</span>
+              {% if invoice.status == "void" %}
+                <span class="badge badge--muted">Voided</span>
+              {% elif invoice.balance_due <= 0 %}
+                <span class="badge badge--ok">Paid</span>
+              {% elif invoice.amount_paid > 0 %}
+                <span class="badge badge--warn">Part paid</span>
+              {% else %}
+                <span class="badge badge--danger">On credit</span>
+              {% endif %}
+            </span>
+          </a>
+        {% endwith %}
+      {% else %}
+        {% with receipt=row.receipt %}
+          <a class="invoice-history__row" href="{{ row.url }}">
+            <span class="invoice-history__main">
+              <strong>{{ receipt.reference }}</strong>
+              <span class="small muted">Receipt · {{ row.date|date:"j M Y" }}</span>
+            </span>
+            <span class="invoice-history__side">
+              <span class="small">{{ receipt.amount|money }}</span>
+              {% if receipt.voided_at %}
+                <span class="badge badge--muted">Voided</span>
+              {% elif receipt.cleared %}
+                <span class="badge badge--ok">Cleared</span>
+              {% else %}
+                <span class="badge badge--ok">Received</span>
+              {% endif %}
+            </span>
+          </a>
+        {% endwith %}
+      {% endif %}
     {% empty %}
       <div class="empty">
-        <div class="empty__title">No previous bills</div>
-        <div>Bills made for this customer will appear here.</div>
+        <div class="empty__title">No previous records</div>
+        <div>Bills and payment receipts will appear here.</div>
       </div>
     {% endfor %}
   </div>
 
-  {% if invoice_history %}
+  {% if history %}
     <div class="small muted" style="padding:10px 18px;border-top:1px solid var(--line);">
-      How each bill was settled when it was made.
+      Bill status is as recorded when the bill was made.
     </div>
   {% endif %}
 </div>
