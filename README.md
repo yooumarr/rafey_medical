@@ -39,13 +39,17 @@ Debt ledger (phase 2):
   optional notes. The button sits in the account history table after the last entry; it
   opens an editable row right there with **Add** / **Cancel**, no page change.
 * **Advance received** — some customers pay before buying and then keep taking medicines.
-  Their account shows the amount still held by the shop, with an **Edit** button to set
-  it or reduce it as the advance is used.
-* **Receive payment** — the account's main button opens a pop-up showing the amount owed
-  and takes the whole balance. **Accept payment and print** records it and opens an A5
-  receipt; **Accept payment without print** just records it. Ticking **Clear record
-  (entries)** wipes the account history after the payment and needs the logged-in user's
-  password; wiped lines stay in the audit trail.
+  Their account shows the amount held by the shop, with an **Edit** button to set it or
+  reduce it as the advance is used. **Amount pending** shows the advance minus the money
+  owed, so a positive figure is credit left with the shop and a negative figure is what
+  the customer still has to pay.
+* **Receive payment** — the account's main button opens a pop-up showing the cash still
+  to collect after the advance is applied, and takes that amount. **Accept payment and
+  print** records it and opens an A5 receipt; **Accept payment without print** just
+  records it. Ticking **Clear record (entries)** settles the account, wipes the history,
+  uses up the advance, starts the record again from today and needs the logged-in user's
+  password; wiped lines stay in the audit trail. When the advance already covers the
+  balance, the pop-up offers **Clear record** without taking cash.
 * **Statement** — printable A4 statement, still available from the account history header.
 * **Voiding a bill** adds a reversing credit on the account, so the debt disappears with
   the stock reversal; the original debit stays in history.
@@ -106,7 +110,7 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-74 tests cover the rules that must never break: stock deduction, FEFO splitting,
+78 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
 ledger (unpaid bills posting, void reversal, advances, running balance, append-only).

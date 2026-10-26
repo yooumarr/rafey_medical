@@ -270,11 +270,12 @@ def delete_entry(entry: LedgerEntry, *, user=None) -> None:
 # ---------------------------------------------------------------------------
 @transaction.atomic
 def clear_entries(customer, *, user=None) -> int:
-    """Delete every entry on an account, keeping each one in the audit log.
+    """Close a settled account and start a fresh record today.
 
-    Used after a payment when staff tick "Clear record". Returning the customer
-    to a zero balance with no history is deliberate; the audit rows preserve
-    what was wiped.
+    Used after a payment when staff tick "Clear record". The customer's entries
+    are deleted, the advance they had with the shop is used up, and the record
+    date moves to today. Returning the customer to a zero balance with no
+    history is deliberate; the audit rows preserve what was wiped.
     """
     entries = list(customer.ledger_entries.select_for_update())
     for entry in entries:
@@ -287,4 +288,9 @@ def clear_entries(customer, *, user=None) -> int:
             changed_by=user,
         )
     LedgerEntry.objects.filter(pk__in=[entry.pk for entry in entries]).delete()
+    customer.advance_paid = Decimal("0.00")
+    customer.ledger_opened_on = timezone.localdate()
+    customer.save(
+        update_fields=["advance_paid", "ledger_opened_on", "updated_at"]
+    )
     return len(entries)

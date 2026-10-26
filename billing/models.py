@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from core.models import TimeStampedModel
 
@@ -35,6 +36,12 @@ class Customer(TimeStampedModel):
         decimal_places=2,
         default=Decimal("0.00"),
         help_text="Advance held by the shop for this customer.",
+    )
+    # The date this ledger record started. Clearing a settled account starts a
+    # fresh record, so this moves forward even though the customer stays.
+    ledger_opened_on = models.DateField(
+        default=timezone.localdate,
+        help_text="Date the current ledger record started.",
     )
 
     class Meta:

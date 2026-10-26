@@ -270,13 +270,16 @@ Unpaid bills post their balance automatically when finalised; voiding posts a
 reversing credit. Following the owner's workflow, the ledger screen is a one-sided debt
 book: unpaid bills add to the account, and **Add entry** records an amount owed outside
 a bill inline in the history table (date, amount and optional notes). **Receive payment**
-takes the whole balance at once; ticking **Clear record** wipes the entries after the
-payment and requires the current user's password. A password check protects the wipe, and
-each deleted line is copied to `LedgerEntryChange` first.
-`Customer.advance_paid` holds money a customer has paid in advance; it is edited
-directly on the account page and shown separately from the outstanding. Manual entries
-can be edited or deleted (old values go to `LedgerEntryChange`); bill lines are locked
-to their invoice. Older `payment`/`adjustment` rows remain readable. Invoice allocation,
+takes the balance left after applying the advance; ticking **Clear record** wipes the
+entries, uses up the advance and restarts the record date, and requires the current
+user's password. A password check protects the wipe, and each deleted line is copied to
+`LedgerEntryChange` first.
+`Customer.advance_paid` holds money a customer has paid in advance. The account page
+shows **Amount pending** as `advance_paid - balance` and only asks for the cash difference
+when that is negative. `Customer.ledger_opened_on` is the date the current record started;
+it is set when the customer joins the ledger and moves to today when the record is cleared.
+Manual entries can be edited or deleted (old values go to `LedgerEntryChange`); bill lines
+are locked to their invoice. Older `payment`/`adjustment` rows remain readable. Invoice allocation,
 aging and reminders stay on the roadmap; suppliers will attach to the same table when
 purchase orders are built.
 

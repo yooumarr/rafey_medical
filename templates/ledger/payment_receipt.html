@@ -48,6 +48,12 @@
 
   <div class="bill__totals" style="margin-top:22px;">
     <div class="bill__totals-inner">
+      {% if advance_applied %}
+        <div class="bill__total-row">
+          <span>Advance adjusted</span>
+          <span>{{ advance_applied|money }}</span>
+        </div>
+      {% endif %}
       <div class="bill__total-row bill__total-row--grand">
         <span>Amount received</span>
         <span>{{ amount|money }}</span>

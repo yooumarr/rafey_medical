@@ -8,14 +8,14 @@
 <div
   x-data="{
     payOpen: {% if show_payment_modal %}true{% else %}false{% endif %},
-    clearRecord: {% if payment_form.clear_record.value %}true{% else %}false{% endif %}
+    clearRecord: {% if payment_form.clear_record.value or clear_only %}true{% else %}false{% endif %}
   }"
 >
 <div class="page-head">
   <div>
     <h1 class="page-title">
       {{ customer.name }}
-      <span class="small muted" style="font-weight:500;">· since {{ customer.created_at|date:"j M Y" }}</span>
+      <span class="small muted" style="font-weight:500;">· since {{ customer.ledger_opened_on|date:"j M Y" }}</span>
     </h1>
     <p class="page-sub">
       {% if customer.phone %}{{ customer.phone }}{% endif %}
@@ -36,11 +36,11 @@
 
 <div class="stats stats--2">
   <div class="stat">
-    <div class="stat__label">Charged</div>
-    <div class="stat__value" {% if closing > 0 %}style="color:var(--warn);"{% endif %}>{{ closing|money }}</div>
+    <div class="stat__label">Amount pending</div>
+    <div class="stat__value" {% if pending < 0 %}style="color:var(--warn);"{% endif %}>{{ pending|money }}</div>
     <div class="stat__meta">
-      {% if closing > 0 %}Customer owes the shop
-      {% elif closing < 0 %}Shop owes the customer
+      {% if pending > 0 %}In the customer's favour
+      {% elif pending < 0 %}Customer owes the shop
       {% else %}Account settled{% endif %}
     </div>
   </div>
@@ -198,9 +198,12 @@
 
     <p class="small muted" style="margin:0 0 14px;">{{ customer.name }}</p>
 
-    {% if closing > 0 %}
-      <div class="modal__amount">{{ closing|money }}</div>
-      <div class="small muted" style="margin-bottom:18px;">Amount owed</div>
+    {% if amount_due > 0 %}
+      <div class="modal__amount">{{ amount_due|money }}</div>
+      <div class="small muted" style="margin-bottom:6px;">To collect after advance</div>
+      <p class="small muted" style="margin:0 0 18px;">
+        Owed {{ closing|money }}{% if customer.advance_paid %} · Advance {{ customer.advance_paid|money }}{% endif %}
+      </p>
 
       <form method="post" action="{% url 'ledger:receive_payment' customer.pk %}">
         {% csrf_token %}
@@ -210,7 +213,7 @@
           <span>{{ payment_form.clear_record.label }}</span>
         </label>
         <p class="small muted" style="margin:5px 0 14px 26px;">
-          Deletes every entry on this account. Enter your password to confirm.
+          Deletes every entry, uses up the advance and starts a new record. Enter your password to confirm.
         </p>
 
         <div x-show="clearRecord" x-cloak style="margin-bottom:4px;">
@@ -230,6 +233,32 @@
           </button>
           <button type="submit" class="btn btn--primary" name="print" value="1">
             Accept payment and print
+          </button>
+        </div>
+      </form>
+    {% elif clear_only %}
+      <p class="small muted" style="margin:0 0 18px;">
+        Owed {{ closing|money }}{% if customer.advance_paid %} · Advance {{ customer.advance_paid|money }}{% endif %}.
+        Nothing to collect — the advance covers it. Clearing removes every entry,
+        uses up the advance and starts a new record.
+      </p>
+
+      <form method="post" action="{% url 'ledger:receive_payment' customer.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="clear_record" value="on">
+
+        <label for="{{ payment_form.password.id_for_label }}" class="modal__label">
+          {{ payment_form.password.label }}
+        </label>
+        {{ payment_form.password }}
+        {% for error in payment_form.password.errors %}
+          <span class="field__error">{{ error }}</span>
+        {% endfor %}
+
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" @click="payOpen = false">Cancel</button>
+          <button type="submit" class="btn btn--danger" name="print" value="0">
+            Clear record
           </button>
         </div>
       </form>

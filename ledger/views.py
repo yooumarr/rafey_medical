@@ -105,7 +105,8 @@ def customer_create(request):
             # Billing already knows this person: give them a ledger account
             # instead of creating a duplicate row.
             existing.ledger_account = True
-            changed = ["ledger_account", "updated_at"]
+            existing.ledger_opened_on = timezone.localdate()
+            changed = ["ledger_account", "ledger_opened_on", "updated_at"]
             if form.cleaned_data["phone"] and not existing.phone:
                 existing.phone = form.cleaned_data["phone"]
                 changed.append("phone")
@@ -118,6 +119,7 @@ def customer_create(request):
 
         customer = form.save(commit=False)
         customer.ledger_account = True
+        customer.ledger_opened_on = timezone.localdate()
         customer.save()
         messages.success(request, f"{customer.name} added to the ledger.")
         return redirect("ledger:detail", pk=customer.pk)
@@ -155,10 +157,18 @@ def _detail_context(
     show_payment_modal=False,
 ):
     rows = statement_rows(customer)
+    closing = balance_for(customer)
+    advance = customer.advance_paid
+    amount_due = max(closing - advance, Decimal("0.00"))
     return {
         "customer": customer,
         "rows": rows,
-        "closing": balance_for(customer),
+        "closing": closing,
+        # Positive means the customer has money left with the shop.
+        "pending": advance - closing,
+        # Cash still to collect once the advance is applied.
+        "amount_due": amount_due,
+        "clear_only": amount_due <= 0 and (closing != 0 or advance != 0),
         "entry_form": entry_form
         or EntryCreateForm(initial={"entry_date": timezone.localdate()}),
         "show_entry_form": show_entry_form,
@@ -250,35 +260,46 @@ def receive_payment(request, pk: int):
 
     with transaction.atomic():
         customer = Customer.objects.select_for_update().get(pk=customer.pk)
-        amount = balance_for(customer)
-        if amount <= 0:
+        owed = balance_for(customer)
+        advance = customer.advance_paid
+        amount = max(owed - advance, Decimal("0.00"))
+        payment = None
+
+        if amount > 0:
+            payment = record_payment(
+                customer,
+                amount,
+                user=request.user,
+                note="Payment received",
+            )
+        elif not clear_record:
             messages.error(request, "There is nothing to receive on this account.")
             return redirect("ledger:detail", pk=customer.pk)
 
-        payment = record_payment(
-            customer,
-            amount,
-            user=request.user,
-            note="Payment received",
-        )
         if clear_record:
             clear_entries(customer, user=request.user)
 
     if clear_record:
-        messages.success(
-            request,
-            f"₹{amount:.2f} received from {customer.name}. The account record was cleared.",
-        )
+        if amount > 0:
+            messages.success(
+                request,
+                f"₹{amount:.2f} received from {customer.name}. The account record was cleared.",
+            )
+        else:
+            messages.success(
+                request, f"The account record for {customer.name} was cleared."
+            )
     else:
         messages.success(request, f"₹{amount:.2f} received from {customer.name}.")
 
-    if not wants_print:
+    if not wants_print or payment is None:
         return redirect("ledger:detail", pk=customer.pk)
 
     token = signing.dumps(
         {
             "customer": customer.pk,
             "amount": str(amount),
+            "advance": str(advance if clear_record and amount > 0 else Decimal("0.00")),
             "reference": payment.reference,
             "cleared": clear_record,
             "date": timezone.localdate().isoformat(),
@@ -313,6 +334,7 @@ def payment_receipt(request, pk: int):
         {
             "customer": customer,
             "amount": Decimal(receipt["amount"]),
+            "advance_applied": Decimal(receipt.get("advance", "0")),
             "reference": receipt.get("reference", ""),
             "cleared": bool(receipt.get("cleared")),
             "paid_on": date.fromisoformat(receipt["date"]),

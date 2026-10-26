@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 from django.utils.formats import date_format
 
 from billing.models import Customer
@@ -453,7 +454,7 @@ class LedgerTestCase(TestCase):
         self.assertContains(response, "Receive payment")
         self.assertNotContains(response, "Print statement")
 
-    def test_account_page_shows_net_charged_and_opened_date(self):
+    def test_account_page_shows_amount_pending_and_opened_date(self):
         invoice = self.sell(units=2)
         customer = invoice.customer
         record_payment(customer, Decimal("50.00"), user=self.user)
@@ -463,17 +464,36 @@ class LedgerTestCase(TestCase):
         html = response.content.decode()
 
         self.assertNotContains(response, "Outstanding")
-        self.assertContains(response, "Charged")
+        self.assertNotContains(response, "Charged")
+        self.assertContains(response, "Amount pending")
         self.assertContains(response, "Advance received")
 
-        # Charged is what is still owed (200 billed - 50 paid), not the gross 200.
-        start = html.index('<div class="stat__label">Charged</div>')
-        charged = html[start:start + 400]
-        self.assertIn("₹150.00", charged)
-        self.assertNotIn("₹200.00", charged)
+        # No advance, so amount pending is minus what is still owed.
+        self.assertEqual(response.context["pending"], Decimal("-150.00"))
+        start = html.index('<div class="stat__label">Amount pending</div>')
+        pending = html[start:start + 400]
+        self.assertIn("-₹150.00", pending)
+        self.assertIn("Customer owes the shop", pending)
 
-        opened = date_format(customer.created_at, "j M Y")
+        opened = date_format(customer.ledger_opened_on, "j M Y")
         self.assertContains(response, f"since {opened}")
+
+    def test_amount_pending_is_advance_minus_owed(self):
+        invoice = self.sell(units=2)  # owes 200
+        customer = invoice.customer
+        customer.advance_paid = Decimal("500.00")
+        customer.save(update_fields=["advance_paid"])
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+
+        self.assertEqual(response.context["pending"], Decimal("300.00"))
+        self.assertEqual(response.context["amount_due"], Decimal("0.00"))
+        self.assertContains(response, "₹300.00")
+        self.assertContains(response, "In the customer's favour")
+        self.assertContains(response, "Nothing to collect")
+        self.assertContains(response, "Clear record")
+        self.assertNotContains(response, "Accept payment")
 
     def test_receive_payment_clears_the_balance(self):
         invoice = self.sell(units=2)
@@ -500,6 +520,72 @@ class LedgerTestCase(TestCase):
         receipt = self.client.get(response.url)
         self.assertContains(receipt, "Payment receipt")
         self.assertContains(receipt, "200.00")
+
+    def test_receive_payment_collects_only_the_amount_left_after_advance(self):
+        invoice = self.sell(units=2)  # owes 200
+        customer = invoice.customer
+        customer.advance_paid = Decimal("50.00")
+        customer.save(update_fields=["advance_paid"])
+        self.client.force_login(self.user)
+
+        response = self.client.post(f"/ledger/{customer.pk}/receive/", {"print": "0"})
+
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
+        payment = LedgerEntry.objects.get(kind=LedgerEntry.Kind.PAYMENT)
+        self.assertEqual(payment.credit, Decimal("150.00"))
+        self.assertEqual(balance_for(customer), Decimal("50.00"))
+        customer.refresh_from_db()
+        self.assertEqual(customer.advance_paid, Decimal("50.00"))
+
+        page = self.client.get(f"/ledger/{customer.pk}/")
+        self.assertEqual(page.context["pending"], Decimal("0.00"))
+
+    def test_clear_record_with_advance_zeroes_both_and_restarts_the_date(self):
+        invoice = self.sell(units=2)  # owes 200
+        customer = invoice.customer
+        customer.advance_paid = Decimal("500.00")
+        customer.ledger_opened_on = date(2026, 1, 1)
+        customer.save(update_fields=["advance_paid", "ledger_opened_on"])
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/receive/",
+            {"print": "0", "clear_record": "on", "password": "x"},
+        )
+
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
+        customer.refresh_from_db()
+        self.assertEqual(customer.advance_paid, Decimal("0.00"))
+        self.assertEqual(customer.ledger_opened_on, timezone.localdate())
+        self.assertEqual(balance_for(customer), Decimal("0.00"))
+        self.assertFalse(LedgerEntry.objects.filter(customer=customer).exists())
+        # The advance covered the bill, so no cash payment was recorded.
+        self.assertFalse(
+            LedgerEntry.objects.filter(kind=LedgerEntry.Kind.PAYMENT).exists()
+        )
+
+        page = self.client.get(f"/ledger/{customer.pk}/")
+        self.assertEqual(page.context["pending"], Decimal("0.00"))
+        self.assertFalse(page.context["clear_only"])
+        self.assertContains(page, f"since {date_format(timezone.localdate(), 'j M Y')}")
+
+    def test_clear_receipt_shows_the_advance_that_was_used(self):
+        invoice = self.sell(units=2)  # owes 200
+        customer = invoice.customer
+        customer.advance_paid = Decimal("50.00")
+        customer.save(update_fields=["advance_paid"])
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/receive/",
+            {"print": "1", "clear_record": "on", "password": "x"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        receipt = self.client.get(response.url)
+        self.assertContains(receipt, "Advance adjusted")
+        self.assertContains(receipt, "₹50.00")
+        self.assertContains(receipt, "₹150.00")
 
     def test_clear_record_needs_the_current_password(self):
         invoice = self.sell(units=2)

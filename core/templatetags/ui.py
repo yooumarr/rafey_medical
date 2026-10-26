@@ -35,11 +35,9 @@ def money(value, symbol: bool = True) -> str:
     amount = abs(amount)
     whole, _, frac = f"{amount:.2f}".partition(".")
     text = _indian_group(whole) + "." + frac
-    if negative:
-        text = "-" + text
     if symbol:
-        return f"{settings.CURRENCY_SYMBOL}{text}"
-    return text
+        return f"{'-' if negative else ''}{settings.CURRENCY_SYMBOL}{text}"
+    return f"{'-' if negative else ''}{text}"
 
 
 @register.filter
