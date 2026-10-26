@@ -460,6 +460,24 @@ class LedgerTestCase(TestCase):
         self.assertTrue(response.context["show_entry_form"])
         self.assertFalse(LedgerEntry.objects.exists())
 
+    def test_a_blank_entry_note_shows_a_dash(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        LedgerEntry.objects.create(
+            customer=customer,
+            entry_date=date(2026, 10, 1),
+            kind=LedgerEntry.Kind.ADJUSTMENT,
+            debit=Decimal("25.00"),
+            description="",
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+
+        self.assertRegex(
+            response.content.decode(),
+            r'<td>\s*--\s*<div class="small muted">',
+        )
+
     def test_add_entry_without_a_note_uses_a_default(self):
         customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
         self.client.force_login(self.user)

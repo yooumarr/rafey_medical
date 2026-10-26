@@ -103,7 +103,7 @@
             <td class="small nowrap">{{ row.entry.get_entry_type_display }}</td>
             <td class="num"><strong>{{ row.balance|money }}</strong></td>
             <td>
-              {{ row.entry.description|default:row.entry.get_kind_display }}
+              {{ row.entry.description|default:"--" }}
               <div class="small muted">
                 {{ row.entry.get_kind_display }}
                 {% if row.entry.reference %} · {{ row.entry.reference }}{% endif %}
