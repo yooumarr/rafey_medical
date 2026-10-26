@@ -8,6 +8,7 @@
 <div
   x-data="{
     payOpen: {% if show_payment_modal %}true{% else %}false{% endif %},
+    detailsOpen: false,
     clearRecord: {% if payment_form.clear_record.value or clear_only %}true{% else %}false{% endif %}
   }"
 >
@@ -41,6 +42,13 @@
     <div class="stat__meta">
       {% if total_amount > 0 %}Total debt on this account{% else %}Nothing owed{% endif %}
     </div>
+    <button
+      class="btn btn--ghost btn--sm stat__action"
+      type="button"
+      @click="detailsOpen = true"
+    >
+      View details
+    </button>
   </div>
   <div class="stat">
     <div class="stat__label">Amount pending</div>
@@ -258,6 +266,34 @@
     </div>
   {% endif %}
 </div>
+</div>
+
+<div class="modal" x-show="detailsOpen" x-cloak @keydown.escape.window="detailsOpen = false">
+  <div class="modal__scrim" @click="detailsOpen = false"></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="total-details-title">
+    <div class="modal__head">
+      <h2 class="modal__title" id="total-details-title">Total amount details</h2>
+      <button class="modal__close" type="button" @click="detailsOpen = false" aria-label="Close">
+        &times;
+      </button>
+    </div>
+
+    <p class="small muted" style="margin:0 0 14px;">{{ customer.name }}</p>
+
+    <div class="summary-row">
+      <span>Medicine</span>
+      <strong>{{ medicine_total|money }}</strong>
+    </div>
+    <div class="summary-row">
+      <span>General</span>
+      <strong>{{ general_total|money }}</strong>
+    </div>
+    <p class="small muted" style="margin:12px 0 18px;">Net of payments and voided bills.</p>
+
+    <div class="modal__actions">
+      <button type="button" class="btn btn--ghost" @click="detailsOpen = false">Close</button>
+    </div>
+  </div>
 </div>
 
 <div class="modal" x-show="payOpen" x-cloak @keydown.escape.window="payOpen = false">

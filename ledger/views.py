@@ -31,6 +31,7 @@ from .forms import (
 from .models import LedgerEntry, PaymentReceipt
 from .services import (
     LedgerError,
+    as_money,
     balance_for,
     clear_entries,
     delete_entry,
@@ -188,6 +189,13 @@ def _detail_context(
 ):
     rows = statement_rows(customer)
     closing = balance_for(customer)
+    totals_by_type = {
+        row["entry_type"]: as_money(row["debit"] - row["credit"])
+        for row in customer.ledger_entries.values("entry_type").annotate(
+            debit=Coalesce(Sum("debit"), ZERO_MONEY),
+            credit=Coalesce(Sum("credit"), ZERO_MONEY),
+        )
+    }
     advance = customer.advance_paid
     pending = advance - closing
     amount_due = max(closing - advance, Decimal("0.00"))
@@ -238,6 +246,13 @@ def _detail_context(
         "closing": closing,
         # The gross debt on the account, never negative.
         "total_amount": max(closing, Decimal("0.00")),
+        # Net amount by entry type, after payments and voided bills.
+        "medicine_total": totals_by_type.get(
+            LedgerEntry.Type.MEDICINE, Decimal("0.00")
+        ),
+        "general_total": totals_by_type.get(
+            LedgerEntry.Type.GENERAL, Decimal("0.00")
+        ),
         # Positive means the customer has money left with the shop.
         "pending": pending,
         # The size of the net difference; direction is shown in the caption.

@@ -279,7 +279,9 @@ row preselects Medicine, and a manual adjustment can be changed on its edit page
 `Customer.advance_paid` holds money a customer has paid in advance. The account page
 shows **Total Amount** as the outstanding debt, and **Amount pending** as the size of
 `advance_paid - balance` with the direction in its caption (credit with the shop or cash
-to pay). `Customer.ledger_opened_on` is the date the current record started;
+to pay). **View details** under Total Amount splits the net balance by `entry_type`
+(Medicine and General), so the two figures add up to the account balance.
+`Customer.ledger_opened_on` is the date the current record started;
 it is set when the customer joins the ledger and moves to today when the record is cleared.
 The live **Entries** table is paired with a permanent **Account History** list of every
 finalised or voided invoice and every payment receipt for the customer, linking each bill

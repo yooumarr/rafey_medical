@@ -45,7 +45,8 @@ Debt ledger (phase 2):
   reduce it as the advance is used. **Total Amount** is the debt on the account, while
   **Amount pending** shows the size of the advance-minus-debt difference: it is the credit
   left with the shop when the advance is larger, and otherwise the amount still to pay.
-  The caption under each figure says which side it is on.
+  The caption under each figure says which side it is on. **View details** breaks the
+  total into **Medicine** and **General**, net of payments and voided bills.
 * **Receive payment** — the account's main button opens a pop-up showing the cash still
   to collect after the advance is applied, and takes that amount. **Accept payment and
   print** records it and opens an A5 receipt; **Accept payment without print** just

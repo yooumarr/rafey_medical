@@ -609,6 +609,44 @@ class LedgerTestCase(TestCase):
         self.assertContains(response, "Clear record")
         self.assertNotContains(response, "Accept payment")
 
+    def test_total_amount_details_split_medicine_and_general(self):
+        invoice = self.sell(units=2)  # 200 medicine debt
+        customer = invoice.customer
+        record_adjustment(
+            customer,
+            Decimal("80.00"),
+            user=self.user,
+            direction="debit",
+            note="Carry bags",
+            entry_type=LedgerEntry.Type.GENERAL,
+        )
+        record_adjustment(
+            customer,
+            Decimal("20.00"),
+            user=self.user,
+            direction="debit",
+            note="Extra medicines",
+        )
+        record_payment(customer, Decimal("50.00"), user=self.user)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+
+        self.assertEqual(response.context["medicine_total"], Decimal("170.00"))
+        self.assertEqual(response.context["general_total"], Decimal("80.00"))
+        self.assertEqual(response.context["total_amount"], Decimal("250.00"))
+
+        html = response.content.decode()
+        self.assertContains(response, "View details")
+        self.assertContains(response, 'id="total-details-title"')
+        self.assertContains(response, "Total amount details")
+        start = html.index('id="total-details-title"')
+        modal = html[start:start + 1200]
+        self.assertIn("Medicine", modal)
+        self.assertIn("General", modal)
+        self.assertIn("170.00", modal)
+        self.assertIn("80.00", modal)
+
     def test_receive_payment_clears_the_balance(self):
         invoice = self.sell(units=2)
         customer = invoice.customer

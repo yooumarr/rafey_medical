@@ -904,6 +904,10 @@ table.table {
   color: var(--ink-2);
 }
 
+.stat__action {
+  margin-top: 10px;
+}
+
 .grid-two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
