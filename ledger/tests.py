@@ -481,10 +481,12 @@ class LedgerTestCase(TestCase):
         response = self.client.get(f"/ledger/{customer.pk}/")
 
         self.assertContains(response, 'id="entry-create-form"')
+        self.assertContains(response, 'class="table table--centered"')
         self.assertContains(response, "<th>Type</th>")
         self.assertNotContains(response, "<th>Debit</th>")
         self.assertContains(response, "<th>Notes</th>")
         self.assertContains(response, ">Amount</span>")
+        self.assertContains(response, 'placeholder="Add Notes"')
         self.assertContains(
             response,
             '<option value="medicine" selected>Medicine</option>',

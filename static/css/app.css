@@ -574,6 +574,11 @@ table.table {
   white-space: nowrap;
 }
 
+.table--centered th,
+.table--centered th.num {
+  text-align: center;
+}
+
 /* Full-width action row that sits just after the last entry. */
 .table__action {
   padding: 14px;
@@ -595,6 +600,10 @@ table.table {
 .table__editor select {
   height: 36px;
   font-size: 13.5px;
+}
+
+.table__editor select {
+  min-width: 110px;
 }
 
 .table__editor .num input {

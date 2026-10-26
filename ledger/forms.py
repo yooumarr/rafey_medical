@@ -130,7 +130,10 @@ class EntryCreateForm(forms.Form):
         max_length=200,
         required=False,
         widget=forms.TextInput(
-            attrs={"placeholder": "What is this amount for? (optional)"}
+            attrs={
+                "placeholder": "Add Notes",
+                "size": 16,
+            }
         ),
     )
 
