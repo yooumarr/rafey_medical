@@ -465,14 +465,19 @@ class LedgerTestCase(TestCase):
 
         self.assertNotContains(response, "Outstanding")
         self.assertNotContains(response, "Charged")
+        self.assertContains(response, "Total Amount")
         self.assertContains(response, "Amount pending")
         self.assertContains(response, "Advance received")
 
-        # No advance, so amount pending is minus what is still owed.
+        # No advance, so the net difference is what is still owed, shown
+        # as a positive figure with the direction in the caption.
         self.assertEqual(response.context["pending"], Decimal("-150.00"))
+        self.assertEqual(response.context["pending_amount"], Decimal("150.00"))
+        self.assertEqual(response.context["total_amount"], Decimal("150.00"))
         start = html.index('<div class="stat__label">Amount pending</div>')
         pending = html[start:start + 400]
-        self.assertIn("-₹150.00", pending)
+        self.assertIn("₹150.00", pending)
+        self.assertNotIn("-₹", pending)
         self.assertIn("Customer owes the shop", pending)
 
         opened = date_format(customer.ledger_opened_on, "j M Y")
@@ -488,8 +493,12 @@ class LedgerTestCase(TestCase):
         response = self.client.get(f"/ledger/{customer.pk}/")
 
         self.assertEqual(response.context["pending"], Decimal("300.00"))
+        self.assertEqual(response.context["pending_amount"], Decimal("300.00"))
+        self.assertEqual(response.context["total_amount"], Decimal("200.00"))
         self.assertEqual(response.context["amount_due"], Decimal("0.00"))
+        self.assertContains(response, "Total Amount")
         self.assertContains(response, "₹300.00")
+        self.assertContains(response, "₹200.00")
         self.assertContains(response, "In the customer's favour")
         self.assertContains(response, "Nothing to collect")
         self.assertContains(response, "Clear record")
@@ -566,6 +575,8 @@ class LedgerTestCase(TestCase):
 
         page = self.client.get(f"/ledger/{customer.pk}/")
         self.assertEqual(page.context["pending"], Decimal("0.00"))
+        self.assertEqual(page.context["pending_amount"], Decimal("0.00"))
+        self.assertEqual(page.context["total_amount"], Decimal("0.00"))
         self.assertFalse(page.context["clear_only"])
         self.assertContains(page, f"since {date_format(timezone.localdate(), 'j M Y')}")
 

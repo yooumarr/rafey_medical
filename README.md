@@ -40,9 +40,10 @@ Debt ledger (phase 2):
   opens an editable row right there with **Add** / **Cancel**, no page change.
 * **Advance received** — some customers pay before buying and then keep taking medicines.
   Their account shows the amount held by the shop, with an **Edit** button to set it or
-  reduce it as the advance is used. **Amount pending** shows the advance minus the money
-  owed, so a positive figure is credit left with the shop and a negative figure is what
-  the customer still has to pay.
+  reduce it as the advance is used. **Total Amount** is the debt on the account, while
+  **Amount pending** shows the size of the advance-minus-debt difference: it is the credit
+  left with the shop when the advance is larger, and otherwise the amount still to pay.
+  The caption under each figure says which side it is on.
 * **Receive payment** — the account's main button opens a pop-up showing the cash still
   to collect after the advance is applied, and takes that amount. **Accept payment and
   print** records it and opens an A5 receipt; **Accept payment without print** just

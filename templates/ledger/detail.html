@@ -34,10 +34,17 @@
   </div>
 </div>
 
-<div class="stats stats--2">
+<div class="stats">
+  <div class="stat">
+    <div class="stat__label">Total Amount</div>
+    <div class="stat__value" {% if total_amount > 0 %}style="color:var(--warn);"{% endif %}>{{ total_amount|money }}</div>
+    <div class="stat__meta">
+      {% if total_amount > 0 %}Total debt on this account{% else %}Nothing owed{% endif %}
+    </div>
+  </div>
   <div class="stat">
     <div class="stat__label">Amount pending</div>
-    <div class="stat__value" {% if pending < 0 %}style="color:var(--warn);"{% endif %}>{{ pending|money }}</div>
+    <div class="stat__value" {% if pending < 0 %}style="color:var(--warn);"{% endif %}>{{ pending_amount|money }}</div>
     <div class="stat__meta">
       {% if pending > 0 %}In the customer's favour
       {% elif pending < 0 %}Customer owes the shop

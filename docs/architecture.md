@@ -275,8 +275,9 @@ entries, uses up the advance and restarts the record date, and requires the curr
 user's password. A password check protects the wipe, and each deleted line is copied to
 `LedgerEntryChange` first.
 `Customer.advance_paid` holds money a customer has paid in advance. The account page
-shows **Amount pending** as `advance_paid - balance` and only asks for the cash difference
-when that is negative. `Customer.ledger_opened_on` is the date the current record started;
+shows **Total Amount** as the outstanding debt, and **Amount pending** as the size of
+`advance_paid - balance` with the direction in its caption (credit with the shop or cash
+to pay). `Customer.ledger_opened_on` is the date the current record started;
 it is set when the customer joins the ledger and moves to today when the record is cleared.
 Manual entries can be edited or deleted (old values go to `LedgerEntryChange`); bill lines
 are locked to their invoice. Older `payment`/`adjustment` rows remain readable. Invoice allocation,

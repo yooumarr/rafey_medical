@@ -159,13 +159,18 @@ def _detail_context(
     rows = statement_rows(customer)
     closing = balance_for(customer)
     advance = customer.advance_paid
+    pending = advance - closing
     amount_due = max(closing - advance, Decimal("0.00"))
     return {
         "customer": customer,
         "rows": rows,
         "closing": closing,
+        # The gross debt on the account, never negative.
+        "total_amount": max(closing, Decimal("0.00")),
         # Positive means the customer has money left with the shop.
-        "pending": advance - closing,
+        "pending": pending,
+        # The size of the net difference; direction is shown in the caption.
+        "pending_amount": abs(pending),
         # Cash still to collect once the advance is applied.
         "amount_due": amount_due,
         "clear_only": amount_due <= 0 and (closing != 0 or advance != 0),
