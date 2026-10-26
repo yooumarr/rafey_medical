@@ -269,11 +269,13 @@ the ledger's customer list (they do appear in History if they owe money).
 Unpaid bills post their balance automatically when finalised; voiding posts a
 reversing credit. Following the owner's workflow, the ledger screen is a one-sided debt
 book: unpaid bills add to the account, and **Add entry** records an amount owed outside
-a bill inline in the history table (date, amount and optional notes). **Receive payment**
+a bill inline in the history table (date, amount, type and optional notes). **Receive payment**
 takes the balance left after applying the advance; ticking **Clear record** wipes the
 entries, uses up the advance and restarts the record date, and requires the current
 user's password. A password check protects the wipe, and each deleted line is copied to
 `LedgerEntryChange` first.
+`LedgerEntry.entry_type` is `medicine` (the default) or `general`; the inline **Add entry**
+row preselects Medicine, and a manual adjustment can be changed on its edit page.
 `Customer.advance_paid` holds money a customer has paid in advance. The account page
 shows **Total Amount** as the outstanding debt, and **Amount pending** as the size of
 `advance_paid - balance` with the direction in its caption (credit with the shop or cash

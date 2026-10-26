@@ -391,12 +391,60 @@ class LedgerTestCase(TestCase):
         self.assertEqual(response.status_code, 302)
         entry = LedgerEntry.objects.get(customer=customer)
         self.assertEqual(entry.kind, LedgerEntry.Kind.ADJUSTMENT)
+        self.assertEqual(entry.entry_type, LedgerEntry.Type.MEDICINE)
         self.assertEqual(entry.debit, Decimal("250.00"))
         self.assertEqual(entry.credit, Decimal("0.00"))
         self.assertEqual(entry.description, "Medicines on credit")
         self.assertEqual(entry.entry_date, date(2026, 10, 1))
         self.assertTrue(entry.is_manual)
         self.assertEqual(balance_for(customer), Decimal("250.00"))
+
+    def test_add_entry_can_be_general(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/entries/new/",
+            {
+                "entry_date": "2026-10-01",
+                "amount": "250.00",
+                "note": "Carry bag stock",
+                "entry_type": "general",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry = LedgerEntry.objects.get(customer=customer)
+        self.assertEqual(entry.entry_type, LedgerEntry.Type.GENERAL)
+
+        page = self.client.get(f"/ledger/{customer.pk}/")
+        self.assertContains(page, '<td class="small nowrap">General</td>')
+
+    def test_edit_screen_can_change_an_adjustments_type(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        entry = record_adjustment(
+            customer,
+            Decimal("100.00"),
+            user=self.user,
+            direction="debit",
+            note="Opening balance",
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            f"/ledger/{customer.pk}/entries/{entry.pk}/edit/",
+            {
+                "entry_date": entry.entry_date.isoformat(),
+                "direction": "debit",
+                "entry_type": "general",
+                "amount": "100.00",
+                "description": "Opening balance",
+            },
+        )
+
+        self.assertRedirects(response, f"/ledger/{customer.pk}/")
+        entry.refresh_from_db()
+        self.assertEqual(entry.entry_type, LedgerEntry.Type.GENERAL)
 
     def test_add_entry_needs_a_positive_amount(self):
         customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
@@ -433,7 +481,13 @@ class LedgerTestCase(TestCase):
         response = self.client.get(f"/ledger/{customer.pk}/")
 
         self.assertContains(response, 'id="entry-create-form"')
-        self.assertContains(response, "Notes / details")
+        self.assertContains(response, "<th>Type</th>")
+        self.assertContains(response, "<th>Notes</th>")
+        self.assertContains(
+            response,
+            '<option value="medicine" selected>Medicine</option>',
+        )
+        self.assertContains(response, '<option value="general">General</option>')
         self.assertContains(response, "+ Add entry")
         self.assertIn("entry_form", response.context)
         self.assertFalse(response.context["show_entry_form"])

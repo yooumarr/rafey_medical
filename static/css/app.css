@@ -591,7 +591,8 @@ table.table {
   vertical-align: top;
 }
 
-.table__editor input {
+.table__editor input,
+.table__editor select {
   height: 36px;
   font-size: 13.5px;
 }

@@ -150,6 +150,7 @@ def record_adjustment(
     user=None,
     direction: str,
     note: str,
+    entry_type: str = LedgerEntry.Type.MEDICINE,
     entry_date: date | None = None,
 ) -> LedgerEntry:
     """Add an opening balance (debit) or a write-off / correction (credit)."""
@@ -158,6 +159,8 @@ def record_adjustment(
         raise LedgerError("Enter an amount greater than zero.", field="amount")
     if direction not in {"debit", "credit"}:
         raise LedgerError("Choose what the entry does.", field="direction")
+    if entry_type not in LedgerEntry.Type.values:
+        raise LedgerError("Choose medicine or general.", field="entry_type")
     note = note.strip()
     if not note:
         raise LedgerError("Write what this entry is for.", field="note")
@@ -165,6 +168,7 @@ def record_adjustment(
         customer=customer,
         entry_date=entry_date or timezone.localdate(),
         kind=LedgerEntry.Kind.ADJUSTMENT,
+        entry_type=entry_type,
         description=note[:200],
         debit=amount if direction == "debit" else Decimal("0.00"),
         credit=amount if direction == "credit" else Decimal("0.00"),
@@ -179,6 +183,7 @@ def _snapshot(entry: LedgerEntry) -> dict:
     return {
         "entry_date": entry.entry_date.isoformat(),
         "kind": entry.kind,
+        "entry_type": entry.entry_type,
         "description": entry.description,
         "debit": str(entry.debit or 0),
         "credit": str(entry.credit or 0),
@@ -203,6 +208,7 @@ def update_entry(
     entry_date: date | None = None,
     description: str = "",
     direction: str | None = None,
+    entry_type: str | None = None,
 ) -> LedgerEntry:
     """Correct a payment or adjustment; the old values go to the audit log."""
     entry = LedgerEntry.objects.select_for_update().get(pk=entry.pk)
@@ -228,8 +234,13 @@ def update_entry(
             else (Decimal("0.00"), amount)
         )
 
+    if entry_type and entry_type not in LedgerEntry.Type.values:
+        raise LedgerError("Choose medicine or general.", field="entry_type")
+
     before = _snapshot(entry)
     entry.entry_date = entry_date or entry.entry_date
+    if entry.kind == LedgerEntry.Kind.ADJUSTMENT:
+        entry.entry_type = entry_type or entry.entry_type
     entry.description = description[:200]
     entry.debit = debit
     entry.credit = credit
@@ -238,6 +249,7 @@ def update_entry(
     entry.save(
         update_fields=[
             "entry_date",
+            "entry_type",
             "description",
             "debit",
             "credit",

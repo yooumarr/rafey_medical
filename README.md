@@ -35,9 +35,11 @@ Debt ledger (phase 2):
   changes the name, phone or address.
 * **Automatic** — completing a bill with a balance posts one debit (the unpaid amount)
   to that customer's account. Fully paid bills write nothing.
-* **Add entry** — records an amount the customer owes outside a bill, with a date and
-  optional notes. The button sits in the account history table after the last entry; it
+* **Add entry** — records an amount the customer owes outside a bill, with a date,
+  a **Type** (**Medicine** or **General**, with Medicine preselected) and optional
+  notes. The button sits in the account history table after the last entry; it
   opens an editable row right there with **Add** / **Cancel**, no page change.
+  The Entries table shows date, type, debit, balance and notes, with notes last.
 * **Advance received** — some customers pay before buying and then keep taking medicines.
   Their account shows the amount held by the shop, with an **Edit** button to set it or
   reduce it as the advance is used. **Total Amount** is the debt on the account, while
@@ -118,7 +120,7 @@ to start clean.
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-84 tests cover the rules that must never break: stock deduction, FEFO splitting,
+86 tests cover the rules that must never break: stock deduction, FEFO splitting,
 insufficient stock rollback, sequential numbering, no double-deduction on reprint,
 void restoring stock, expired batches being unsellable, immutable stock rows, and the
 ledger (unpaid bills posting, void reversal, advances, running balance, append-only).

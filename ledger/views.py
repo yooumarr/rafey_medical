@@ -293,6 +293,7 @@ def entry_create(request, pk: int):
                 user=request.user,
                 direction="debit",
                 note=data["note"] or "Amount owed",
+                entry_type=data["entry_type"],
                 entry_date=data["entry_date"],
             )
         except LedgerError as exc:
@@ -452,6 +453,7 @@ def entry_edit(request, pk: int, entry_pk: int):
                 entry_date=data["entry_date"],
                 description=data["description"],
                 direction=data.get("direction"),
+                entry_type=data.get("entry_type"),
             )
         except LedgerError as exc:
             form.add_error(exc.field or None, exc.message)

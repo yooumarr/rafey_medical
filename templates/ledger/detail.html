@@ -76,9 +76,10 @@
       <thead>
         <tr>
           <th>Date</th>
-          <th>Notes / details</th>
+          <th>Type</th>
           <th class="num">Debit</th>
           <th class="num">Balance</th>
+          <th>Notes</th>
           <th></th>
         </tr>
       </thead>
@@ -86,6 +87,17 @@
         {% for row in rows %}
           <tr>
             <td class="small nowrap">{{ row.entry.entry_date|date:"j M Y" }}</td>
+            <td class="small nowrap">{{ row.entry.get_entry_type_display }}</td>
+            <td class="num">
+              {% if row.entry.debit %}
+                {{ row.entry.debit|money }}
+              {% elif row.entry.credit %}
+                <span class="muted">−{{ row.entry.credit|money }}</span>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+            </td>
+            <td class="num"><strong>{{ row.balance|money }}</strong></td>
             <td>
               {{ row.entry.description|default:row.entry.get_kind_display }}
               <div class="small muted">
@@ -99,16 +111,6 @@
               </div>
             </td>
             <td class="num">
-              {% if row.entry.debit %}
-                {{ row.entry.debit|money }}
-              {% elif row.entry.credit %}
-                <span class="muted">−{{ row.entry.credit|money }}</span>
-              {% else %}
-                <span class="muted">—</span>
-              {% endif %}
-            </td>
-            <td class="num"><strong>{{ row.balance|money }}</strong></td>
-            <td class="num">
               {% if row.entry.is_manual %}
                 <a class="small" href="{% url 'ledger:entry_edit' customer.pk row.entry.pk %}">Edit</a>
               {% endif %}
@@ -116,7 +118,7 @@
           </tr>
         {% empty %}
           <tr x-show="!adding">
-            <td colspan="5">
+            <td colspan="6">
               <div class="empty">
                 <div class="empty__title">No entries yet</div>
                 <div>Unpaid bills appear here automatically, or add an entry below.</div>
@@ -126,7 +128,7 @@
         {% endfor %}
 
         <tr x-show="!adding">
-          <td colspan="5" class="table__action">
+          <td colspan="6" class="table__action">
             <button
               class="btn btn--primary btn--sm"
               type="button"
@@ -145,8 +147,8 @@
             {% endfor %}
           </td>
           <td>
-            {{ entry_form.note }}
-            {% for error in entry_form.note.errors %}
+            {{ entry_form.entry_type }}
+            {% for error in entry_form.entry_type.errors %}
               <span class="field__error">{{ error }}</span>
             {% endfor %}
           </td>
@@ -157,6 +159,12 @@
             {% endfor %}
           </td>
           <td class="num small muted">Saves to the account</td>
+          <td>
+            {{ entry_form.note }}
+            {% for error in entry_form.note.errors %}
+              <span class="field__error">{{ error }}</span>
+            {% endfor %}
+          </td>
           <td class="nowrap">
             <button class="btn btn--primary btn--sm" type="submit" form="entry-create-form">
               Add
@@ -176,6 +184,7 @@
           <tr>
             <th colspan="3">Balance</th>
             <th class="num">{{ closing|money }}</th>
+            <th></th>
             <th></th>
           </tr>
         </tfoot>

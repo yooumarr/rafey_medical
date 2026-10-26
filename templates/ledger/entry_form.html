@@ -31,6 +31,9 @@
       {% if form.direction %}
         {% include "partials/field.html" with field=form.direction %}
       {% endif %}
+      {% if form.entry_type %}
+        {% include "partials/field.html" with field=form.entry_type %}
+      {% endif %}
       {% include "partials/field.html" with field=form.amount %}
       {% include "partials/field.html" with field=form.description %}
 

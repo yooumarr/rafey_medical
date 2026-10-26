@@ -36,6 +36,10 @@ class LedgerEntry(TimeStampedModel):
         VOID = "void", "Bill voided"
         ADJUSTMENT = "adjustment", "Adjustment"
 
+    class Type(models.TextChoices):
+        MEDICINE = "medicine", "Medicine"
+        GENERAL = "general", "General"
+
     customer = models.ForeignKey(
         "billing.Customer",
         on_delete=models.PROTECT,
@@ -44,6 +48,11 @@ class LedgerEntry(TimeStampedModel):
     entry_date = models.DateField(default=timezone.localdate, db_index=True)
 
     kind = models.CharField(max_length=12, choices=Kind.choices)
+    entry_type = models.CharField(
+        max_length=10,
+        choices=Type.choices,
+        default=Type.MEDICINE,
+    )
     description = models.CharField(max_length=200, blank=True)
     # debit = the customer owes us more; credit = they paid / we owe them.
     debit = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))

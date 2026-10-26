@@ -49,6 +49,11 @@ class EntryEditForm(forms.Form):
         widget=forms.DateInput(attrs={"type": "date"}),
     )
     direction = forms.ChoiceField(label="Entry", choices=DIRECTION_CHOICES)
+    entry_type = forms.ChoiceField(
+        label="Type",
+        choices=LedgerEntry.Type.choices,
+        required=False,
+    )
     amount = forms.DecimalField(
         label="Amount",
         max_digits=12,
@@ -57,7 +62,7 @@ class EntryEditForm(forms.Form):
         widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.01", "placeholder": "0.00"}),
     )
     description = forms.CharField(
-        label="What is it for?",
+        label="Notes",
         max_length=200,
         required=False,
         widget=forms.TextInput(attrs={"placeholder": "Cash, UPI, old balance…"}),
@@ -70,6 +75,9 @@ class EntryEditForm(forms.Form):
         if not is_adjustment:
             # A payment is always money received; the side is not a choice.
             self.fields.pop("direction")
+            self.fields.pop("entry_type")
+        else:
+            self.fields["entry_type"].initial = entry.entry_type
         self.fields["description"].required = is_adjustment
 
 
@@ -97,6 +105,12 @@ class EntryCreateForm(forms.Form):
         required=False,
         widget=forms.DateInput(attrs={"type": "date"}),
     )
+    entry_type = forms.ChoiceField(
+        label="Type",
+        choices=LedgerEntry.Type.choices,
+        required=False,
+        initial=LedgerEntry.Type.MEDICINE,
+    )
     amount = forms.DecimalField(
         label="Amount they owe",
         max_digits=12,
@@ -112,7 +126,7 @@ class EntryCreateForm(forms.Form):
         ),
     )
     note = forms.CharField(
-        label="Notes / details",
+        label="Notes",
         max_length=200,
         required=False,
         widget=forms.TextInput(
@@ -128,6 +142,9 @@ class EntryCreateForm(forms.Form):
 
     def clean_entry_date(self):
         return self.cleaned_data.get("entry_date") or timezone.localdate()
+
+    def clean_entry_type(self):
+        return self.cleaned_data.get("entry_type") or LedgerEntry.Type.MEDICINE
 
     def clean_note(self):
         return self.cleaned_data["note"].strip()
