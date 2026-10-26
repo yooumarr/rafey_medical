@@ -48,6 +48,20 @@
 
   <div class="bill__totals" style="margin-top:22px;">
     <div class="bill__totals-inner">
+      {% if show_breakdown %}
+        <div class="bill__total-row">
+          <span>Total amount before payment</span>
+          <span>{{ total_before|money }}</span>
+        </div>
+        <div class="bill__total-row">
+          <span>Medicine</span>
+          <span>{{ medicine_total|money }}</span>
+        </div>
+        <div class="bill__total-row">
+          <span>General</span>
+          <span>{{ general_total|money }}</span>
+        </div>
+      {% endif %}
       {% if advance_applied %}
         <div class="bill__total-row">
           <span>Advance adjusted</span>

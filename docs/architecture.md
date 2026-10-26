@@ -288,7 +288,11 @@ finalised or voided invoice and every payment receipt for the customer, linking 
 or receipt and showing how a bill was paid when it was made. Clearing the ledger does not
 remove those bills or receipts. A `PaymentReceipt` row is written for every payment and
 survives the payment entry; clearing marks it `cleared`, deleting a wrong payment marks it
-voided, and editing a payment updates the receipt amount and date.
+voided, and editing a payment updates the receipt amount and date. It also keeps a
+snapshot of the account's total and its Medicine/General split (`total_before`,
+`medicine_total`, `general_total`) so the receipt can show the same breakdown even after
+the ledger is cleared. The receive-payment pop-up shows that breakdown before taking the
+money, and the A5 receipt prints it as "Total amount before payment".
 Manual entries can be edited or deleted (old values go to `LedgerEntryChange`); bill lines
 are locked to their invoice. Older `payment`/`adjustment` rows remain readable. Invoice allocation,
 aging and reminders stay on the roadmap; suppliers will attach to the same table when

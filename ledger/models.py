@@ -186,6 +186,24 @@ class PaymentReceipt(TimeStampedModel):
         decimal_places=2,
         default=Decimal("0.00"),
     )
+    # Snapshot of the account when the payment was taken. The live entries are
+    # deleted when an account is cleared, but the printed receipt still needs
+    # to show what the customer owed at that moment.
+    total_before = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    medicine_total = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    general_total = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
     received_on = models.DateField(default=timezone.localdate, db_index=True)
     cleared = models.BooleanField(default=False)
     voided_at = models.DateTimeField(null=True, blank=True)

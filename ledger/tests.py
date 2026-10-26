@@ -668,6 +668,63 @@ class LedgerTestCase(TestCase):
         self.assertIn("170.00", modal)
         self.assertIn("80.00", modal)
 
+    def test_receive_payment_and_receipt_show_the_type_breakdown(self):
+        invoice = self.sell(units=2)  # 200 medicine debt
+        customer = invoice.customer
+        record_adjustment(
+            customer,
+            Decimal("80.00"),
+            user=self.user,
+            direction="debit",
+            note="Carry bags",
+            entry_type=LedgerEntry.Type.GENERAL,
+        )
+        record_adjustment(
+            customer,
+            Decimal("20.00"),
+            user=self.user,
+            direction="debit",
+            note="Extra medicines",
+        )
+        self.client.force_login(self.user)
+
+        page = self.client.get(f"/ledger/{customer.pk}/")
+        html = page.content.decode()
+        start = html.index('id="receive-title"')
+        modal = html[start:start + 1800]
+        self.assertIn("Total amount", modal)
+        self.assertIn("Medicine", modal)
+        self.assertIn("General", modal)
+        self.assertIn("300.00", modal)
+        self.assertIn("220.00", modal)
+        self.assertIn("80.00", modal)
+
+        response = self.client.post(f"/ledger/{customer.pk}/receive/", {"print": "1"})
+        self.assertEqual(response.status_code, 302)
+
+        receipt = self.client.get(response.url)
+        self.assertContains(receipt, "Total amount before payment")
+        self.assertContains(receipt, "Medicine")
+        self.assertContains(receipt, "General")
+        self.assertContains(receipt, "300.00")
+        self.assertContains(receipt, "220.00")
+        self.assertContains(receipt, "80.00")
+
+        record = PaymentReceipt.objects.get()
+        self.assertEqual(record.total_before, Decimal("300.00"))
+        self.assertEqual(record.medicine_total, Decimal("220.00"))
+        self.assertEqual(record.general_total, Decimal("80.00"))
+
+        page = self.client.get(f"/ledger/{customer.pk}/")
+        match = re.search(
+            rf'href="(/ledger/{customer.pk}/receipt/\?t=[^"]+)"',
+            page.content.decode(),
+        )
+        self.assertIsNotNone(match)
+        opened = self.client.get(match.group(1))
+        self.assertContains(opened, "Total amount before payment")
+        self.assertContains(opened, "220.00")
+
     def test_receive_payment_clears_the_balance(self):
         invoice = self.sell(units=2)
         customer = invoice.customer
@@ -693,6 +750,13 @@ class LedgerTestCase(TestCase):
         receipt = self.client.get(response.url)
         self.assertContains(receipt, "Payment receipt")
         self.assertContains(receipt, "200.00")
+        self.assertContains(receipt, "Total amount before payment")
+        self.assertContains(receipt, "Medicine")
+        self.assertContains(receipt, "General")
+        record = PaymentReceipt.objects.get()
+        self.assertEqual(record.total_before, Decimal("200.00"))
+        self.assertEqual(record.medicine_total, Decimal("200.00"))
+        self.assertEqual(record.general_total, Decimal("0.00"))
 
     def test_every_payment_gets_a_permanent_receipt_record(self):
         invoice = self.sell(units=2)
@@ -739,6 +803,9 @@ class LedgerTestCase(TestCase):
         self.assertContains(opened, "Payment receipt")
         self.assertContains(opened, receipt.reference)
         self.assertContains(opened, "Account cleared")
+        self.assertContains(opened, "Total amount before payment")
+        self.assertContains(opened, "200.00")
+        self.assertEqual(receipt.total_before, Decimal("200.00"))
 
     def test_editing_a_payment_updates_its_receipt(self):
         invoice = self.sell(units=2)

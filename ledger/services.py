@@ -40,6 +40,17 @@ def balance_for(customer) -> Decimal:
     return as_money(totals["debit"] - totals["credit"])
 
 
+def totals_by_type(customer) -> dict[str, Decimal]:
+    """Net balance grouped by the entry's Medicine/General type."""
+    return {
+        row["entry_type"]: as_money(row["debit"] - row["credit"])
+        for row in customer.ledger_entries.values("entry_type").annotate(
+            debit=Coalesce(Sum("debit"), ZERO_MONEY),
+            credit=Coalesce(Sum("credit"), ZERO_MONEY),
+        )
+    }
+
+
 def statement_rows(customer) -> list[dict]:
     """Entries in date order with a running balance after each line."""
     rows: list[dict] = []
@@ -119,6 +130,11 @@ def record_payment(
     amount = as_money(amount)
     if amount <= 0:
         raise LedgerError("Enter an amount greater than zero.", field="amount")
+    type_totals = totals_by_type(customer)
+    total_before = max(
+        as_money(sum(type_totals.values(), Decimal("0.00"))),
+        Decimal("0.00"),
+    )
     when = paid_on or timezone.localdate()
     fy = fiscal_year(when)
     reference = next_number(key=f"RCPT-{fy}", prefix=f"RCPT-{fy}-", width=4)
@@ -136,6 +152,13 @@ def record_payment(
         entry=entry,
         reference=reference,
         amount=amount,
+        total_before=total_before,
+        medicine_total=type_totals.get(
+            LedgerEntry.Type.MEDICINE, Decimal("0.00")
+        ),
+        general_total=type_totals.get(
+            LedgerEntry.Type.GENERAL, Decimal("0.00")
+        ),
         received_on=when,
         created_by=user,
     )

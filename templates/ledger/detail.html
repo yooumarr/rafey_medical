@@ -311,6 +311,22 @@
 
     <p class="small muted" style="margin:0 0 14px;">{{ customer.name }}</p>
 
+    <div class="modal__breakdown">
+      <div class="summary-row">
+        <span>Total amount</span>
+        <strong>{{ total_amount|money }}</strong>
+      </div>
+      <div class="summary-row">
+        <span>Medicine</span>
+        <strong>{{ medicine_total|money }}</strong>
+      </div>
+      <div class="summary-row">
+        <span>General</span>
+        <strong>{{ general_total|money }}</strong>
+      </div>
+      <div class="small muted" style="margin-top:4px;">Net of payments and voided bills.</div>
+    </div>
+
     {% if amount_due > 0 %}
       <div class="modal__amount">{{ amount_due|money }}</div>
       <div class="small muted" style="margin-bottom:6px;">To collect after advance</div>

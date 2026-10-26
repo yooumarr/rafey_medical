@@ -31,13 +31,13 @@ from .forms import (
 from .models import LedgerEntry, PaymentReceipt
 from .services import (
     LedgerError,
-    as_money,
     balance_for,
     clear_entries,
     delete_entry,
     record_adjustment,
     record_payment,
     statement_rows,
+    totals_by_type,
     update_entry,
 )
 
@@ -52,6 +52,9 @@ def _receipt_url(
     reference,
     cleared,
     paid_on,
+    total_before=Decimal("0.00"),
+    medicine_total=Decimal("0.00"),
+    general_total=Decimal("0.00"),
     voided=False,
     received_by="",
 ):
@@ -60,6 +63,9 @@ def _receipt_url(
             "customer": customer_id,
             "amount": str(amount),
             "advance": str(advance),
+            "total_before": str(total_before),
+            "medicine_total": str(medicine_total),
+            "general_total": str(general_total),
             "reference": reference,
             "cleared": cleared,
             "voided": voided,
@@ -189,13 +195,7 @@ def _detail_context(
 ):
     rows = statement_rows(customer)
     closing = balance_for(customer)
-    totals_by_type = {
-        row["entry_type"]: as_money(row["debit"] - row["credit"])
-        for row in customer.ledger_entries.values("entry_type").annotate(
-            debit=Coalesce(Sum("debit"), ZERO_MONEY),
-            credit=Coalesce(Sum("credit"), ZERO_MONEY),
-        )
-    }
+    type_totals = totals_by_type(customer)
     advance = customer.advance_paid
     pending = advance - closing
     amount_due = max(closing - advance, Decimal("0.00"))
@@ -228,6 +228,9 @@ def _detail_context(
                     customer_id=customer.pk,
                     amount=receipt.amount,
                     advance=receipt.advance_applied,
+                    total_before=receipt.total_before,
+                    medicine_total=receipt.medicine_total,
+                    general_total=receipt.general_total,
                     reference=receipt.reference,
                     cleared=receipt.cleared,
                     paid_on=receipt.received_on,
@@ -247,10 +250,10 @@ def _detail_context(
         # The gross debt on the account, never negative.
         "total_amount": max(closing, Decimal("0.00")),
         # Net amount by entry type, after payments and voided bills.
-        "medicine_total": totals_by_type.get(
+        "medicine_total": type_totals.get(
             LedgerEntry.Type.MEDICINE, Decimal("0.00")
         ),
-        "general_total": totals_by_type.get(
+        "general_total": type_totals.get(
             LedgerEntry.Type.GENERAL, Decimal("0.00")
         ),
         # Positive means the customer has money left with the shop.
@@ -353,6 +356,7 @@ def receive_payment(request, pk: int):
         advance = customer.advance_paid
         amount = max(owed - advance, Decimal("0.00"))
         payment = None
+        receipt_record = None
 
         if amount > 0:
             payment = record_payment(
@@ -361,6 +365,7 @@ def receive_payment(request, pk: int):
                 user=request.user,
                 note="Payment received",
             )
+            receipt_record = PaymentReceipt.objects.get(entry=payment)
         elif not clear_record:
             messages.error(request, "There is nothing to receive on this account.")
             return redirect("ledger:detail", pk=customer.pk)
@@ -387,7 +392,7 @@ def receive_payment(request, pk: int):
     else:
         messages.success(request, f"₹{amount:.2f} received from {customer.name}.")
 
-    if not wants_print or payment is None:
+    if not wants_print or payment is None or receipt_record is None:
         return redirect("ledger:detail", pk=customer.pk)
 
     return redirect(
@@ -395,6 +400,9 @@ def receive_payment(request, pk: int):
             customer_id=customer.pk,
             amount=amount,
             advance=advance if clear_record and amount > 0 else Decimal("0.00"),
+            total_before=receipt_record.total_before,
+            medicine_total=receipt_record.medicine_total,
+            general_total=receipt_record.general_total,
             reference=payment.reference,
             cleared=clear_record,
             paid_on=timezone.localdate(),
@@ -423,6 +431,9 @@ def payment_receipt(request, pk: int):
         messages.error(request, "That receipt does not belong to this account.")
         return redirect("ledger:detail", pk=customer.pk)
 
+    total_before = Decimal(receipt.get("total_before", "0"))
+    medicine_total = Decimal(receipt.get("medicine_total", "0"))
+    general_total = Decimal(receipt.get("general_total", "0"))
     return render(
         request,
         "ledger/payment_receipt.html",
@@ -430,6 +441,10 @@ def payment_receipt(request, pk: int):
             "customer": customer,
             "amount": Decimal(receipt["amount"]),
             "advance_applied": Decimal(receipt.get("advance", "0")),
+            "total_before": total_before,
+            "medicine_total": medicine_total,
+            "general_total": general_total,
+            "show_breakdown": bool(total_before or medicine_total or general_total),
             "reference": receipt.get("reference", ""),
             "cleared": bool(receipt.get("cleared")),
             "voided": bool(receipt.get("voided")),

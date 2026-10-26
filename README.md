@@ -48,9 +48,10 @@ Debt ledger (phase 2):
   The caption under each figure says which side it is on. **View details** breaks the
   total into **Medicine** and **General**, net of payments and voided bills.
 * **Receive payment** — the account's main button opens a pop-up showing the cash still
-  to collect after the advance is applied, and takes that amount. **Accept payment and
-  print** records it and opens an A5 receipt; **Accept payment without print** just
-  records it. Ticking **Clear record (entries)** settles the account, wipes the history,
+  to collect after the advance is applied, plus the total amount split into Medicine and
+  General. **Accept payment and print** records it and opens an A5 receipt with the same
+  breakdown; **Accept payment without print** just records it. Ticking **Clear record
+  (entries)** settles the account, wipes the history,
   uses up the advance, starts the record again from today and needs the logged-in user's
   password; wiped lines stay in the audit trail. When the advance already covers the
   balance, the pop-up offers **Clear record** without taking cash.

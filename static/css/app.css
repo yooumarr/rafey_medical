@@ -673,6 +673,23 @@ table.table {
   color: var(--ink);
 }
 
+.modal__breakdown {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.modal__breakdown .summary-row {
+  padding: 3px 0;
+}
+
+.modal__breakdown .summary-row:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .modal__amount {
   font-size: 36px;
   font-weight: 750;
