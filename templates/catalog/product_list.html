@@ -5,32 +5,39 @@
 {% block breadcrumb %}Items{% endblock %}
 
 {% block content %}
-<div class="page-head">
+<div x-data="{ activeModal: '{% if details_product %}details{% else %}{{ active_modal|default:'' }}{% endif %}' }">
+<div class="page-head catalog-page-head">
   <div>
     <h1 class="page-title">Items</h1>
-    <p class="page-sub">The medicine master: name, company, strip size and MRP.</p>
   </div>
-  <a class="btn btn--primary" href="{% url 'catalog:product_create' %}">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-    Add item
-  </a>
+  <div class="catalog-items-caption">
+    <span>All items/products we have.</span>
+    <span class="catalog-list-count">{{ total }} item{{ total|pluralize }}</span>
+  </div>
 </div>
 
+<div class="catalog-list-toolbar">
+  <form method="get" class="catalog-list-search">
+    <input type="text" name="q" value="{{ query }}" placeholder="Name, code, company…" aria-label="Search items">
+    <button class="btn btn--primary btn--sm catalog-list-search__submit" type="submit" aria-label="Search" title="Search">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="m20 20-4-4"></path>
+      </svg>
+    </button>
+    <a class="btn btn--primary btn--sm" href="{% url 'catalog:product_create' %}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Add item
+    </a>
+  </form>
+</div>
 <div class="card">
-  <div class="card__head">
-    <span class="card__title">{{ total }} item{{ total|pluralize }}</span>
-    <form method="get" class="inline-actions" style="margin:0;">
-      <input type="text" name="q" value="{{ query }}" placeholder="Name, code, company…" style="width:260px;">
-      <button class="btn btn--ghost btn--sm" type="submit">Search</button>
-    </form>
-  </div>
-
-  <div class="table-wrap">
-    <table class="table">
+  <div class="table-wrap catalog-items-table-wrap">
+    <table class="table catalog-items-table">
       <thead>
         <tr>
+          <th></th>
           <th>Item</th>
-          <th>Code</th>
           <th>Company</th>
           <th>Strip</th>
           <th class="num">MRP / strip</th>
@@ -41,23 +48,30 @@
       <tbody>
         {% for product in products %}
           <tr>
+            <td class="num nowrap">
+              <a class="btn btn--primary btn--sm" href="{% url 'catalog:product_edit' product.pk %}?modal=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}">Edit</a>
+            </td>
             <td>
-              <strong>{{ product.display_name }}</strong>
+              <a href="{% url 'catalog:product_list' %}?details={{ product.pk }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}" aria-label="View details for {{ product.display_name }}">
+                <strong>{{ product.display_name }}</strong>
+              </a>
               <div class="small muted">{{ product.get_form_display }}{% if product.schedule %} · Schedule {{ product.schedule }}{% endif %}</div>
             </td>
-            <td class="small nowrap">{{ product.code }}</td>
             <td class="small">{{ product.manufacturer.name }}</td>
             <td class="small nowrap">{{ product.strip_label }}</td>
-            <td class="num">{{ product.mrp|money }}</td>
+            <td class="num">
+              {{ product.mrp|money }}
+              {% if product.has_multiple_prices %}
+                <div><a class="small nowrap" href="{% url 'catalog:product_list' %}?details={{ product.pk }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}">View other prices</a></div>
+              {% endif %}
+            </td>
             <td class="num">
               <span class="badge {% if product.available == 0 %}badge--danger{% elif product.available <= product.reorder_level %}badge--warn{% else %}badge--ok{% endif %}">
                 {{ product.available|stock:product }}
               </span>
             </td>
             <td class="num nowrap">
-              <a class="small" href="{% url 'catalog:product_edit' product.pk %}">Edit</a>
-              <span class="muted"> · </span>
-              <a class="small" href="{% url 'inventory:stock_entry' %}?product={{ product.pk }}">+ Stock</a>
+              <a class="btn btn--ghost btn--sm" href="{% url 'inventory:stock_entry' %}?product={{ product.pk }}&amp;modal=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}">+ Stock</a>
             </td>
           </tr>
         {% empty %}
@@ -73,5 +87,156 @@
       </tbody>
     </table>
   </div>
+</div>
+
+{% if details_product %}
+  <div class="modal" x-show="activeModal === 'details'" x-cloak @keydown.escape.window="activeModal = ''">
+    <a class="modal__scrim" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}" aria-label="Close item details"></a>
+    <div class="modal__panel modal__panel--wide" role="dialog" aria-modal="true" aria-labelledby="product-details-title">
+      <div class="modal__head">
+        <div>
+          <h2 class="modal__title" id="product-details-title">{{ details_product.display_name }}</h2>
+          <p class="small muted">{{ details_product.manufacturer.name }} · {{ details_product.get_form_display }}</p>
+        </div>
+        <a class="modal__close" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}" aria-label="Close">&times;</a>
+      </div>
+
+      <dl class="catalog-product-details">
+        <div><dt>Strength</dt><dd>{{ details_product.strength|default:"—" }}</dd></div>
+        <div><dt>Strip size</dt><dd>{{ details_product.pieces_per_strip }} pieces</dd></div>
+        <div><dt>Pack size</dt><dd>{{ details_product.strips_per_pack }} strips</dd></div>
+        <div><dt>Default MRP / strip</dt><dd>{{ details_product.mrp|money }}</dd></div>
+        <div><dt>Reorder level</dt><dd>{{ details_product.reorder_level }} pieces</dd></div>
+        <div><dt>Schedule</dt><dd>{{ details_product.get_schedule_display|default:"Not scheduled" }}</dd></div>
+        <div><dt>Status</dt><dd>{% if details_product.is_active %}Active{% else %}Inactive{% endif %}</dd></div>
+      </dl>
+
+      <h3 class="catalog-batches-title">Stock batches</h3>
+      <div class="table-wrap">
+        <table class="table catalog-items-table">
+          <thead>
+            <tr>
+              <th>Batch no.</th>
+              <th class="num">Expiry</th>
+              <th class="num">Stock</th>
+              <th class="num">MRP / strip</th>
+              <th class="num">Purchase rate / pack</th>
+              <th>Distributor</th>
+              <th class="num">Received</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for batch in detail_batches %}
+              <tr>
+                <td>
+                  {{ batch.batch_no }}
+                  {% if batch.is_expired %}<div><span class="badge badge--danger">Expired</span></div>{% endif %}
+                </td>
+                <td class="num">{{ batch.expiry_label }}</td>
+                <td class="num">{{ batch.stock|stock:details_product }}</td>
+                <td class="num">{{ batch.mrp|money }}</td>
+                <td class="num">{% if batch.purchase_rate != None %}{{ batch.purchase_rate|money }}{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td>{{ batch.distributor|default:"—" }}</td>
+                <td class="num small">{{ batch.received_at|date:"j M Y" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7"><span class="muted">No stock currently on hand.</span></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+{% if edit_form %}
+  <div class="modal" x-show="activeModal === 'edit'" x-cloak @keydown.escape.window="activeModal = ''">
+    <a class="modal__scrim" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}" aria-label="Close edit item dialog"></a>
+    <div class="modal__panel modal__panel--wide modal__panel--edit" role="dialog" aria-modal="true" aria-labelledby="product-edit-title">
+      <div class="modal__head">
+        <div>
+          <h2 class="modal__title" id="product-edit-title">Edit item</h2>
+          <p class="small muted">{{ edit_product.display_name }}</p>
+        </div>
+        <a class="modal__close" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}" aria-label="Close">&times;</a>
+      </div>
+
+      <form method="post" action="{% url 'catalog:product_edit' edit_product.pk %}?modal=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}">
+        {% csrf_token %}
+        <input type="hidden" name="modal" value="1">
+        <input type="hidden" name="q" value="{{ query }}">
+        {% if edit_form.non_field_errors %}<div class="alert alert--error">{{ edit_form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="{{ edit_form.name.id_for_label }}">Name <span style="color:var(--danger);">*</span></label>
+            {{ edit_form.name }}
+            {% for error in edit_form.name.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+          </div>
+          {% include "partials/field.html" with field=edit_form.company %}
+          {% include "partials/field.html" with field=edit_form.form %}
+          {% include "partials/field.html" with field=edit_form.strength %}
+          {% include "partials/field.html" with field=edit_form.schedule %}
+          {% include "partials/field.html" with field=edit_form.pieces_per_strip %}
+          {% include "partials/field.html" with field=edit_form.strips_per_pack %}
+          {% include "partials/field.html" with field=edit_form.mrp %}
+          {% include "partials/field.html" with field=edit_form.reorder_level %}
+          <div class="field" style="flex-direction:row;align-items:center;gap:10px;">
+            {{ edit_form.is_active }}
+            <label for="{{ edit_form.is_active.id_for_label }}" style="margin:0;">Active (show at the counter)</label>
+            {% for error in edit_form.is_active.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="modal__actions">
+          <a class="btn btn--ghost" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}">Cancel</a>
+          <button class="btn btn--primary" type="submit">Save item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+{% if stock_form %}
+  <div class="modal" x-show="activeModal === 'stock'" x-cloak @keydown.escape.window="activeModal = ''">
+    <a class="modal__scrim" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}" aria-label="Close add stock dialog"></a>
+    <div class="modal__panel modal__panel--wide" role="dialog" aria-modal="true" aria-labelledby="stock-entry-title">
+      <div class="modal__head">
+        <div>
+          <h2 class="modal__title" id="stock-entry-title">Add stock</h2>
+          {% if stock_product %}<p class="small muted">{{ stock_product.display_name }} · {{ stock_product.manufacturer.name }}</p>{% endif %}
+        </div>
+        <a class="modal__close" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}" aria-label="Close">&times;</a>
+      </div>
+
+      <form method="post" action="{% url 'inventory:stock_entry' %}?product={{ stock_product.pk }}&amp;modal=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}">
+        {% csrf_token %}
+        <input type="hidden" name="modal" value="1">
+        <input type="hidden" name="q" value="{{ query }}">
+        {% if stock_form.non_field_errors %}<div class="alert alert--error">{{ stock_form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="{{ stock_form.product.id_for_label }}">Item <span style="color:var(--danger);">*</span></label>
+            {{ stock_form.product }}
+            {% for error in stock_form.product.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+          </div>
+          {% include "partials/field.html" with field=stock_form.batch_no %}
+          {% include "partials/field.html" with field=stock_form.expiry %}
+          {% include "partials/field.html" with field=stock_form.quantity %}
+          {% include "partials/field.html" with field=stock_form.unit %}
+          {% include "partials/field.html" with field=stock_form.mrp %}
+          {% include "partials/field.html" with field=stock_form.purchase_rate %}
+          <div class="field span-2">
+            <label for="{{ stock_form.distributor.id_for_label }}">{{ stock_form.distributor.label }}</label>
+            {{ stock_form.distributor }}
+            {% for error in stock_form.distributor.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="modal__actions">
+          <a class="btn btn--ghost" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}">Cancel</a>
+          <button class="btn btn--primary" type="submit">Add stock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
 </div>
 {% endblock %}

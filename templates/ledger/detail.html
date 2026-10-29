@@ -11,6 +11,7 @@
     detailsOpen: false,
     editOpen: {% if edit_entry %}true{% else %}false{% endif %},
     customerEditOpen: {% if show_customer_form %}true{% else %}false{% endif %},
+    advanceEditOpen: {% if show_advance_modal %}true{% else %}false{% endif %},
     editHistoryOpen: false,
     editHistoryEntry: null,
     clearRecord: {% if payment_form.clear_record.value or clear_only %}true{% else %}false{% endif %}
@@ -29,10 +30,10 @@
       {% if not customer.phone and not customer.address %}Customer account{% endif %}
     </p>
   </div>
-  <div class="inline-actions" style="margin:0;">
-    <a class="btn btn--ghost" href="{% url 'ledger:list' %}">Back to ledger</a>
-    <a class="btn btn--ghost" href="{% url 'ledger:customer_edit' customer.pk %}">Edit customer</a>
-    <button class="btn btn--primary" type="button" @click="payOpen = true">
+  <div class="inline-actions ledger-account-actions" style="margin:0;">
+    <a class="btn btn--ghost btn--sm" href="{% url 'ledger:list' %}">Back to ledger</a>
+    <a class="btn btn--ghost btn--sm" href="{% url 'ledger:customer_edit' customer.pk %}">Edit customer</a>
+    <button class="btn btn--primary btn--sm" type="button" @click="payOpen = true">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
       Receive payment
     </button>
@@ -42,50 +43,44 @@
 <div class="ledger-cols">
 <div class="ledger-left">
 <div class="stats stats--ledger">
-  <div class="stat">
-    <div class="stat__label">Total Amount</div>
-    <div class="stat__value" {% if total_amount > 0 %}style="color:var(--warn);"{% endif %}>{{ total_amount|money }}</div>
-    <div class="stat__meta stat__meta--row">
-      <span>{% if total_amount > 0 %}Total debt on this account{% else %}Nothing owed{% endif %}</span>
-      <button
-        class="btn btn--primary btn--sm"
-        type="button"
-        @click="detailsOpen = true"
-      >
-        View details
-      </button>
+  <div class="ledger-stat-group">
+    <div class="stat">
+      <div class="stat__label">Total Amount</div>
+      <div class="stat__value" {% if total_amount > 0 %}style="color:var(--warn);"{% endif %}>{{ total_amount|money }}</div>
     </div>
+    <button
+      class="btn btn--primary btn--sm ledger-detail-compact-action"
+      type="button"
+      @click="detailsOpen = true"
+    >
+      View details
+    </button>
   </div>
-  <div class="stat">
-    <div class="stat__label">Amount pending</div>
-    <div class="stat__value" {% if pending < 0 %}style="color:var(--warn);"{% endif %}>{{ pending_amount|money }}</div>
-    <div class="stat__meta">
-      {% if pending > 0 %}In the customer's favour
-      {% elif pending < 0 %}Customer owes the shop
-      {% else %}Account settled{% endif %}
+  <div class="ledger-stat-group">
+    <div class="stat">
+      <div class="stat__label">Advance received</div>
+      <div class="stat__value">{{ customer.advance_paid|money }}</div>
     </div>
+    <a
+      class="btn btn--primary btn--sm ledger-detail-compact-action"
+      href="{% url 'ledger:advance_edit' customer.pk %}?modal=1"
+    >Edit</a>
   </div>
-  <div class="stat">
-    <div class="stat__label">Advance received</div>
-    <div class="stat__value">{{ customer.advance_paid|money }}</div>
-    <div class="stat__meta stat__meta--row">
-      <span>Paid in advance for future purchases</span>
-      <a
-        class="btn btn--primary btn--sm"
-        href="{% url 'ledger:advance_edit' customer.pk %}"
-      >Edit</a>
+  <div class="ledger-stat-group">
+    <div class="stat">
+      <div class="stat__label">Amount pending</div>
+      <div class="stat__value" {% if pending < 0 %}style="color:var(--warn);"{% endif %}>{{ pending_amount|money }}</div>
     </div>
   </div>
 </div>
 
-<div class="card ledger-history">
-  <div class="card__head">
+<div class="ledger-history-section">
+  <div class="ledger-section-caption">
     <span class="card__title">Account History</span>
-    <span class="small muted">{{ history|length }} record{{ history|length|pluralize }}</span>
   </div>
-
-  <div class="table-wrap">
-    <table class="table">
+  <div class="card ledger-history">
+    <div class="table-wrap ledger-table-scroll">
+      <table class="table">
       <thead>
         <tr>
           <th>Date</th>
@@ -126,22 +121,19 @@
           </tr>
         {% endfor %}
       </tbody>
-    </table>
+      </table>
+    </div>
   </div>
-
 </div>
 </div>
 
-<div class="card ledger-cols__main" x-data="{ adding: {{ show_entry_form|yesno:'true,false' }} }">
-  <div class="card__head">
+<div class="ledger-cols__main" x-data="{ adding: {{ show_entry_form|yesno:'true,false' }} }">
+  <div class="ledger-section-caption">
     <span class="card__title">Entries</span>
-    <span class="small muted">
-      {{ rows|length }} entr{{ rows|length|pluralize:"y,ies" }} ·
-      <a href="{% url 'ledger:statement' customer.pk %}">Statement</a>
-    </span>
   </div>
 
-  <div class="table-wrap ledger-entries-scroll">
+  <div class="card ledger-entries-card">
+  <div class="table-wrap ledger-table-scroll ledger-entries-scroll">
     <table class="table table--centered">
       <thead>
         <tr>
@@ -226,22 +218,14 @@
           </td>
         </tr>
       </tbody>
-      {% if rows %}
-        <tfoot>
-          <tr>
-            <th colspan="2" style="text-align: center;">Balance</th>
-            <th style="text-align: center;">{{ closing|money }}</th>
-            <th></th>
-            <th></th>
-          </tr>
-        </tfoot>
-      {% endif %}
     </table>
+  </div>
+
   </div>
 
   <div class="ledger-add-action" x-show="!adding">
     <button
-      class="btn btn--primary btn--sm"
+      class="btn btn--primary btn--sm ledger-detail-compact-action"
       type="button"
       @click="adding = true; $nextTick(() => $refs.entryAmount && $refs.entryAmount.focus())"
     >
@@ -301,6 +285,37 @@
       </div>
       <div class="ledger-edit-actions">
         <button class="btn btn--primary" type="submit">Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{% if show_advance_modal %}
+<div class="modal" x-show="advanceEditOpen" x-cloak @keydown.escape.window="advanceEditOpen = false">
+  <div class="modal__scrim" @click="advanceEditOpen = false"></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="advance-edit-title">
+    <div class="modal__head">
+      <div>
+        <h2 class="modal__title" id="advance-edit-title">Edit advance received</h2>
+        <p class="small muted">{{ customer.name }} · account balance {{ advance_closing|money }}</p>
+      </div>
+      <button class="modal__close" type="button" @click="advanceEditOpen = false" aria-label="Close">&times;</button>
+    </div>
+    <form method="post" action="{% url 'ledger:advance_edit' customer.pk %}?modal=1">
+      {% csrf_token %}
+      <input type="hidden" name="modal" value="1">
+      {% if advance_form.non_field_errors %}
+        <div class="alert alert--error">{{ advance_form.non_field_errors }}</div>
+      {% endif %}
+      <div class="ledger-edit-field">
+        <label for="{{ advance_form.amount.id_for_label }}">Amount received</label>
+        {{ advance_form.amount }}
+        {% for error in advance_form.amount.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+      </div>
+      <div class="modal__actions">
+        <button class="btn btn--ghost" type="button" @click="advanceEditOpen = false">Cancel</button>
+        <button class="btn btn--primary" type="submit">Save advance</button>
       </div>
     </form>
   </div>

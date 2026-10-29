@@ -304,6 +304,22 @@ class LedgerTestCase(TestCase):
 
         self.assertEqual(response.context["customer_count"], 1)
         self.assertEqual(response.context["outstanding"], Decimal("200.00"))
+        self.assertContains(response, 'aria-label="Search customers and history"')
+        self.assertContains(response, 'aria-label="Search"')
+        self.assertNotContains(response, "Search filters both tables")
+        self.assertNotContains(response, "Money still to collect")
+        self.assertNotContains(response, "added in the ledger")
+        self.assertNotContains(response, "Customers owing</div>")
+        page = response.content.decode()
+        customers_position = page.index('<span class="card__title">Customers</span>')
+        total_pending_position = page.index("Total Pending", customers_position)
+        total_amount_position = page.index("Total: ₹200.00", total_pending_position)
+        table_end = page.index("</table>", total_pending_position)
+        add_customer_position = page.index("Add customer", table_end)
+        self.assertIn("1 customer owing", page)
+        self.assertLess(customers_position, total_pending_position)
+        self.assertLess(total_pending_position, total_amount_position)
+        self.assertLess(table_end, add_customer_position)
 
     def test_ledger_history_shows_latest_entry_amount(self):
         invoice = self.sell(units=2)  # 200
@@ -323,6 +339,15 @@ class LedgerTestCase(TestCase):
         self.assertEqual(history_row.latest_amount, Decimal("35.00"))
         self.assertEqual(history_row.balance, Decimal("235.00"))
         self.assertContains(response, "35.00")
+        self.assertEqual(history_row.latest_entry_kind, LedgerEntry.Kind.ADJUSTMENT)
+        edit_url = f"/ledger/{customer.pk}/entries/{history_row.latest_entry_id}/edit/"
+        self.assertContains(response, f'href="{edit_url}">Edit</a>')
+
+        edit_response = self.client.get(edit_url)
+        self.assertEqual(
+            edit_response.context["edit_entry"].pk, history_row.latest_entry_id
+        )
+        self.assertContains(edit_response, 'id="entry-edit-title">Edit entry</h2>')
 
     def test_search_finds_a_customer_with_no_debt(self):
         customer = Customer.objects.create(
@@ -357,6 +382,26 @@ class LedgerTestCase(TestCase):
         page = self.client.get(f"/ledger/{customer.pk}/")
         self.assertContains(page, "Advance received")
         self.assertContains(page, "500.00")
+
+    def test_advance_edit_opens_modal_on_account_page(self):
+        customer = Customer.objects.create(name="Advance Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/advance/?modal=1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "ledger/detail.html")
+        self.assertTrue(response.context["show_advance_modal"])
+        self.assertContains(response, 'id="advance-edit-title">Edit advance received</h2>')
+        self.assertContains(response, 'name="modal" value="1"')
+
+        invalid_response = self.client.post(
+            f"/ledger/{customer.pk}/advance/?modal=1",
+            {"amount": "-5.00", "modal": "1"},
+        )
+        self.assertEqual(invalid_response.status_code, 200)
+        self.assertTrue(invalid_response.context["show_advance_modal"])
+        self.assertIn("amount", invalid_response.context["advance_form"].errors)
 
     def test_advance_cannot_be_negative(self):
         customer = Customer.objects.create(name="Advance Person", ledger_account=True)
@@ -709,8 +754,7 @@ class LedgerTestCase(TestCase):
         self.assertContains(response, "Amount pending")
         self.assertContains(response, "Advance received")
 
-        # No advance, so the net difference is what is still owed, shown
-        # as a positive figure with the direction in the caption.
+        # With no advance, the amount pending is the remaining balance.
         self.assertEqual(response.context["pending"], Decimal("-150.00"))
         self.assertEqual(response.context["pending_amount"], Decimal("150.00"))
         self.assertEqual(response.context["total_amount"], Decimal("150.00"))
@@ -718,12 +762,11 @@ class LedgerTestCase(TestCase):
         pending = html[start:start + 400]
         self.assertIn("₹150.00", pending)
         self.assertNotIn("-₹", pending)
-        self.assertIn("Customer owes the shop", pending)
 
         opened = date_format(customer.ledger_opened_on, "j M Y")
         self.assertContains(response, f"since {opened}")
 
-    def test_amount_pending_is_advance_minus_owed(self):
+    def test_amount_pending_is_zero_when_advance_exceeds_total_amount(self):
         invoice = self.sell(units=2)  # owes 200
         customer = invoice.customer
         customer.advance_paid = Decimal("500.00")
@@ -733,34 +776,42 @@ class LedgerTestCase(TestCase):
         response = self.client.get(f"/ledger/{customer.pk}/")
 
         self.assertEqual(response.context["pending"], Decimal("300.00"))
-        self.assertEqual(response.context["pending_amount"], Decimal("300.00"))
+        self.assertEqual(response.context["pending_amount"], Decimal("0.00"))
         self.assertEqual(response.context["total_amount"], Decimal("200.00"))
         self.assertEqual(response.context["amount_due"], Decimal("0.00"))
         self.assertContains(response, "Total Amount")
-        self.assertContains(response, "₹300.00")
         self.assertContains(response, "₹200.00")
-        self.assertContains(response, "In the customer's favour")
+        self.assertContains(response, "Amount pending")
+        self.assertContains(response, "₹0.00")
+        self.assertNotContains(response, "₹300.00")
+        self.assertNotContains(response, "Total debt on this account")
+        self.assertNotContains(response, "Customer owes the shop")
+        self.assertNotContains(response, "Paid in advance for future purchases")
         self.assertContains(response, "Nothing to collect")
         self.assertContains(response, "Clear record")
         self.assertNotContains(response, "Accept payment")
 
-    def test_stat_actions_sit_beside_their_captions_as_buttons(self):
+    def test_stat_actions_sit_below_their_summary_cards(self):
         customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
         self.client.force_login(self.user)
 
         response = self.client.get(f"/ledger/{customer.pk}/")
 
         html = response.content.decode()
-        start = html.index('<div class="stat__meta stat__meta--row">')
-        meta = html[start:start + 700]
-        self.assertIn("Nothing owed", meta)
-        self.assertIn("View details", meta)
-        self.assertLess(meta.index("Nothing owed"), meta.index("View details"))
+        self.assertEqual(html.count('<div class="ledger-stat-group">'), 3)
+        start = html.index('<div class="ledger-stat-group">')
+        total_group = html[start:start + 700]
+        self.assertNotIn("Nothing owed", total_group)
+        self.assertIn("View details", total_group)
+        self.assertIn(
+            '<div class="stat__label">Advance received</div>',
+            html,
+        )
         self.assertContains(
             response,
             (
-                f'<a class="btn btn--primary btn--sm" '
-                f'href="/ledger/{customer.pk}/advance/">Edit</a>'
+                f'<a class="btn btn--primary btn--sm ledger-detail-compact-action" '
+                f'href="/ledger/{customer.pk}/advance/?modal=1">Edit</a>'
             ),
             html=True,
         )

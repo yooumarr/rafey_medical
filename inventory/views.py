@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from catalog.models import Product
+from catalog.views import product_list_context
 
 from .forms import StockEntryForm
 from .models import Batch, month_start
@@ -65,6 +66,8 @@ def stock_entry(request):
     if product_id:
         product = get_object_or_404(Product, pk=product_id)
 
+    modal = request.GET.get("modal") == "1" or request.POST.get("modal") == "1"
+    query = request.GET.get("q", request.POST.get("q", "")).strip()
     form = StockEntryForm(request.POST or None, product=product)
     if request.method == "POST" and form.is_valid():
         try:
@@ -87,9 +90,22 @@ def stock_entry(request):
                 f"{batch.product.display_name} "
                 f"(batch {batch.batch_no}, exp {batch.expiry_label}).",
             )
+            if modal:
+                return redirect("catalog:product_list")
             if "save_and_new" in request.POST:
                 return redirect("inventory:stock_entry")
             return redirect("inventory:stock_list")
+    if modal:
+        return render(
+            request,
+            "catalog/product_list.html",
+            {
+                **product_list_context(query),
+                "active_modal": "stock",
+                "stock_form": form,
+                "stock_product": product,
+            },
+        )
     return render(
         request,
         "inventory/stock_entry.html",

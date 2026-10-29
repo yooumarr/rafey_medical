@@ -92,6 +92,8 @@ def _customers_with_balance():
     ).annotate(
         balance=F("debit_total") - F("credit_total"),
         last_entry=Subquery(latest_entry.values("entry_date")[:1]),
+        latest_entry_id=Subquery(latest_entry.values("id")[:1]),
+        latest_entry_kind=Subquery(latest_entry.values("kind")[:1]),
         latest_amount=Subquery(
             latest_entry.annotate(
                 amount=Case(
@@ -214,6 +216,8 @@ def _detail_context(
     edit_form=None,
     customer_form=None,
     show_customer_form=False,
+    advance_form=None,
+    show_advance_modal=False,
     payment_form=None,
     show_payment_modal=False,
 ):
@@ -309,8 +313,8 @@ def _detail_context(
         ),
         # Positive means the customer has money left with the shop.
         "pending": pending,
-        # The size of the net difference; direction is shown in the caption.
-        "pending_amount": abs(pending),
+        # Show only the amount still owed after applying the advance.
+        "pending_amount": amount_due,
         # Cash still to collect once the advance is applied.
         "amount_due": amount_due,
         "clear_only": amount_due <= 0 and (closing != 0 or advance != 0),
@@ -321,6 +325,9 @@ def _detail_context(
         "edit_form": edit_form,
         "customer_form": customer_form or CustomerForm(instance=customer),
         "show_customer_form": show_customer_form,
+        "advance_form": advance_form,
+        "show_advance_modal": show_advance_modal,
+        "advance_closing": closing,
         "payment_form": payment_form or ReceivePaymentForm(),
         "show_payment_modal": show_payment_modal,
     }
@@ -329,6 +336,7 @@ def _detail_context(
 @login_required
 def advance_edit(request, pk: int):
     customer = get_object_or_404(Customer, pk=pk)
+    modal = request.GET.get("modal") == "1" or request.POST.get("modal") == "1"
     form = AdvanceForm(
         request.POST or None,
         initial={"amount": customer.advance_paid},
@@ -338,6 +346,17 @@ def advance_edit(request, pk: int):
         customer.save(update_fields=["advance_paid", "updated_at"])
         messages.success(request, f"Advance for {customer.name} saved.")
         return redirect("ledger:detail", pk=customer.pk)
+
+    if modal:
+        return render(
+            request,
+            "ledger/detail.html",
+            _detail_context(
+                customer,
+                advance_form=form,
+                show_advance_modal=True,
+            ),
+        )
 
     return render(
         request,
