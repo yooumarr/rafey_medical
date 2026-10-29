@@ -207,6 +207,9 @@ class PaymentReceipt(TimeStampedModel):
     received_on = models.DateField(default=timezone.localdate, db_index=True)
     cleared = models.BooleanField(default=False)
     voided_at = models.DateTimeField(null=True, blank=True)
+    # The date range of entries included in this payment.
+    date_from = models.DateField(null=True, blank=True)
+    date_to = models.DateField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

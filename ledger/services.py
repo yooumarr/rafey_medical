@@ -51,13 +51,14 @@ def totals_by_type(customer) -> dict[str, Decimal]:
     }
 
 
-def statement_rows(customer) -> list[dict]:
-    """Entries in date order with a running balance after each line."""
+def statement_rows(customer, *, to_date: date | None = None) -> list[dict]:
+    """Entries in date order with the amount for each line."""
     rows: list[dict] = []
-    running = Decimal("0.00")
-    for entry in customer.ledger_entries.order_by("entry_date", "id"):
-        running += entry.signed_amount
-        rows.append({"entry": entry, "balance": as_money(running)})
+    qs = customer.ledger_entries.order_by("entry_date", "id")
+    if to_date:
+        qs = qs.filter(entry_date__lte=to_date)
+    for entry in qs:
+        rows.append({"entry": entry, "amount": as_money(entry.signed_amount)})
     return rows
 
 
@@ -160,6 +161,8 @@ def record_payment(
             LedgerEntry.Type.GENERAL, Decimal("0.00")
         ),
         received_on=when,
+        date_from=customer.ledger_opened_on,
+        date_to=when,
         created_by=user,
     )
     return entry

@@ -75,7 +75,8 @@ class EntryEditForm(forms.Form):
         if not is_adjustment:
             # A payment is always money received; the side is not a choice.
             self.fields.pop("direction")
-            self.fields.pop("entry_type")
+            self.fields["entry_type"].initial = entry.entry_type
+            self.fields["entry_type"].disabled = True
         else:
             self.fields["entry_type"].initial = entry.entry_type
         self.fields["description"].required = is_adjustment

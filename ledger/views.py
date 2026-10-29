@@ -11,7 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.signing import BadSignature, SignatureExpired
 from django.db import transaction
-from django.db.models import Count, F, Max, Q, Sum
+from django.db.models import Case, Count, DecimalField, F, OuterRef, Q, Subquery, Sum, When
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -28,7 +28,7 @@ from .forms import (
     EntryEditForm,
     ReceivePaymentForm,
 )
-from .models import LedgerEntry, PaymentReceipt
+from .models import LedgerEntry, LedgerEntryChange, PaymentReceipt
 from .services import (
     LedgerError,
     balance_for,
@@ -52,6 +52,8 @@ def _receipt_url(
     reference,
     cleared,
     paid_on,
+    date_from=None,
+    date_to=None,
     total_before=Decimal("0.00"),
     medicine_total=Decimal("0.00"),
     general_total=Decimal("0.00"),
@@ -71,6 +73,8 @@ def _receipt_url(
             "voided": voided,
             "received_by": received_by,
             "date": paid_on.isoformat(),
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
         },
         salt=RECEIPT_SALT,
     )
@@ -79,12 +83,24 @@ def _receipt_url(
 
 
 def _customers_with_balance():
+    latest_entry = LedgerEntry.objects.filter(customer_id=OuterRef("pk")).order_by(
+        "-entry_date", "-id"
+    )
     return Customer.objects.annotate(
         debit_total=Coalesce(Sum("ledger_entries__debit"), ZERO_MONEY),
         credit_total=Coalesce(Sum("ledger_entries__credit"), ZERO_MONEY),
     ).annotate(
         balance=F("debit_total") - F("credit_total"),
-        last_entry=Max("ledger_entries__entry_date"),
+        last_entry=Subquery(latest_entry.values("entry_date")[:1]),
+        latest_amount=Subquery(
+            latest_entry.annotate(
+                amount=Case(
+                    When(debit__gt=0, then=F("debit")),
+                    default=F("credit"),
+                    output_field=DecimalField(max_digits=12, decimal_places=2),
+                )
+            ).values("amount")[:1]
+        ),
         entry_count=Count("ledger_entries"),
     )
 
@@ -174,8 +190,12 @@ def customer_edit(request, pk: int):
 
     return render(
         request,
-        "ledger/customer_form.html",
-        {"form": form, "customer": customer},
+        "ledger/detail.html",
+        _detail_context(
+            customer,
+            customer_form=form,
+            show_customer_form=True,
+        ),
     )
 
 
@@ -190,10 +210,38 @@ def _detail_context(
     *,
     entry_form=None,
     show_entry_form=False,
+    edit_entry=None,
+    edit_form=None,
+    customer_form=None,
+    show_customer_form=False,
     payment_form=None,
     show_payment_modal=False,
 ):
     rows = statement_rows(customer)
+    entry_ids = [row["entry"].pk for row in rows]
+    changes_by_entry = {}
+    for change in LedgerEntryChange.objects.filter(
+        customer=customer,
+        entry_id__in=entry_ids,
+        action=LedgerEntryChange.Action.EDIT,
+    ).order_by("created_at", "id"):
+        before = Decimal(change.before.get("debit") or change.before.get("credit") or "0")
+        after = Decimal(change.after.get("debit") or change.after.get("credit") or "0")
+        if before == after:
+            continue
+        changes_by_entry.setdefault(change.entry_id, []).append(
+            {"before": before, "after": after}
+        )
+
+    amount_edit_histories = []
+    for row in rows:
+        entry_id = row["entry"].pk
+        row["amount_history"] = changes_by_entry.get(entry_id, [])
+        if row["amount_history"]:
+            amount_edit_histories.append(
+                {"entry_id": entry_id, "changes": row["amount_history"]}
+            )
+
     closing = balance_for(customer)
     type_totals = totals_by_type(customer)
     advance = customer.advance_paid
@@ -234,6 +282,8 @@ def _detail_context(
                     reference=receipt.reference,
                     cleared=receipt.cleared,
                     paid_on=receipt.received_on,
+                    date_from=receipt.date_from,
+                    date_to=receipt.date_to,
                     voided=bool(receipt.voided_at),
                     received_by=(
                         receiver.get_full_name() or receiver.username if receiver else ""
@@ -245,6 +295,7 @@ def _detail_context(
     return {
         "customer": customer,
         "rows": rows,
+        "amount_edit_histories": amount_edit_histories,
         "history": history,
         "closing": closing,
         # The gross debt on the account, never negative.
@@ -266,6 +317,10 @@ def _detail_context(
         "entry_form": entry_form
         or EntryCreateForm(initial={"entry_date": timezone.localdate()}),
         "show_entry_form": show_entry_form,
+        "edit_entry": edit_entry,
+        "edit_form": edit_form,
+        "customer_form": customer_form or CustomerForm(instance=customer),
+        "show_customer_form": show_customer_form,
         "payment_form": payment_form or ReceivePaymentForm(),
         "show_payment_modal": show_payment_modal,
     }
@@ -310,7 +365,7 @@ def entry_create(request, pk: int):
                 data["amount"],
                 user=request.user,
                 direction="debit",
-                note=data["note"] or "Amount owed",
+                note=data["note"] or "--",
                 entry_type=data["entry_type"],
                 entry_date=data["entry_date"],
             )
@@ -408,7 +463,10 @@ def receive_payment(request, pk: int):
             general_total=receipt_record.general_total,
             reference=payment.reference,
             cleared=clear_record,
-            paid_on=timezone.localdate(),
+            paid_on=receipt_record.received_on,
+            date_from=receipt_record.date_from,
+            date_to=receipt_record.date_to,
+            voided=bool(receipt_record.voided_at),
             received_by=(
                 request.user.get_full_name() or request.user.username
             ),
@@ -453,6 +511,8 @@ def payment_receipt(request, pk: int):
             "voided": bool(receipt.get("voided")),
             "received_by": receipt.get("received_by", ""),
             "paid_on": date.fromisoformat(receipt["date"]),
+            "date_from": date.fromisoformat(receipt["date_from"]) if receipt.get("date_from") else None,
+            "date_to": date.fromisoformat(receipt["date_to"]) if receipt.get("date_to") else None,
         },
     )
 
@@ -498,13 +558,8 @@ def entry_edit(request, pk: int, entry_pk: int):
 
     return render(
         request,
-        "ledger/entry_form.html",
-        {
-            "customer": customer,
-            "entry": entry,
-            "form": form,
-            "closing": balance_for(customer),
-        },
+        "ledger/detail.html",
+        _detail_context(customer, edit_entry=entry, edit_form=form),
     )
 
 

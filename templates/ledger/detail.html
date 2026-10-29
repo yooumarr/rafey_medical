@@ -9,12 +9,16 @@
   x-data="{
     payOpen: {% if show_payment_modal %}true{% else %}false{% endif %},
     detailsOpen: false,
+    editOpen: {% if edit_entry %}true{% else %}false{% endif %},
+    customerEditOpen: {% if show_customer_form %}true{% else %}false{% endif %},
+    editHistoryOpen: false,
+    editHistoryEntry: null,
     clearRecord: {% if payment_form.clear_record.value or clear_only %}true{% else %}false{% endif %}
   }"
 >
 <div class="page-head">
   <div>
-    <h1 class="page-title">
+    <h1 class="page-title ledger-customer-title">
       {{ customer.name }}
       <span class="small muted" style="font-weight:500;">· since {{ customer.ledger_opened_on|date:"j M Y" }}</span>
     </h1>
@@ -26,8 +30,8 @@
     </p>
   </div>
   <div class="inline-actions" style="margin:0;">
-    <a class="btn btn--ghost" href="{% url 'ledger:customer_edit' customer.pk %}">Edit customer</a>
     <a class="btn btn--ghost" href="{% url 'ledger:list' %}">Back to ledger</a>
+    <a class="btn btn--ghost" href="{% url 'ledger:customer_edit' customer.pk %}">Edit customer</a>
     <button class="btn btn--primary" type="button" @click="payOpen = true">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
       Receive payment
@@ -35,14 +39,16 @@
   </div>
 </div>
 
-<div class="stats">
+<div class="ledger-cols">
+<div class="ledger-left">
+<div class="stats stats--ledger">
   <div class="stat">
     <div class="stat__label">Total Amount</div>
     <div class="stat__value" {% if total_amount > 0 %}style="color:var(--warn);"{% endif %}>{{ total_amount|money }}</div>
     <div class="stat__meta stat__meta--row">
       <span>{% if total_amount > 0 %}Total debt on this account{% else %}Nothing owed{% endif %}</span>
       <button
-        class="btn btn--ghost btn--sm"
+        class="btn btn--primary btn--sm"
         type="button"
         @click="detailsOpen = true"
       >
@@ -65,14 +71,67 @@
     <div class="stat__meta stat__meta--row">
       <span>Paid in advance for future purchases</span>
       <a
-        class="btn btn--ghost btn--sm"
+        class="btn btn--primary btn--sm"
         href="{% url 'ledger:advance_edit' customer.pk %}"
       >Edit</a>
     </div>
   </div>
 </div>
 
-<div class="ledger-cols">
+<div class="card ledger-history">
+  <div class="card__head">
+    <span class="card__title">Account History</span>
+    <span class="small muted">{{ history|length }} record{{ history|length|pluralize }}</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Entry</th>
+          <th class="num">Amount</th>
+          <th>Receipts</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in history %}
+          {% if row.kind == "bill" %}
+            {% with invoice=row.invoice %}
+              <tr>
+                <td class="small nowrap">{{ row.date|date:"j M Y" }}</td>
+                <td><a href="{% url 'billing:invoice_detail' invoice.pk %}">Bill · {{ invoice.number|default:"Draft" }}</a></td>
+                <td class="num">{{ invoice.amount_paid|money }}</td>
+                <td><span class="muted">—</span></td>
+              </tr>
+            {% endwith %}
+          {% else %}
+            {% with receipt=row.receipt %}
+              <tr>
+                <td class="small nowrap">{{ row.date|date:"j M Y" }}</td>
+                <td>Payment received</td>
+                <td class="num">{{ receipt.amount|money }}</td>
+                <td><a href="{{ row.url }}">{{ receipt.reference }}</a></td>
+              </tr>
+            {% endwith %}
+          {% endif %}
+        {% empty %}
+          <tr>
+            <td colspan="4">
+              <div class="empty">
+                <div class="empty__title">No previous records</div>
+                <div>Bills and payment receipts will appear here.</div>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+</div>
+</div>
+
 <div class="card ledger-cols__main" x-data="{ adding: {{ show_entry_form|yesno:'true,false' }} }">
   <div class="card__head">
     <span class="card__title">Entries</span>
@@ -82,16 +141,13 @@
     </span>
   </div>
 
-  <div class="table-wrap">
+  <div class="table-wrap ledger-entries-scroll">
     <table class="table table--centered">
       <thead>
         <tr>
           <th>Date</th>
           <th>Type</th>
-          <th class="num">
-            <span x-show="!adding">Balance</span>
-            <span x-show="adding" x-cloak>Amount</span>
-          </th>
+          <th>Amount</th>
           <th>Notes</th>
           <th></th>
         </tr>
@@ -101,20 +157,20 @@
           <tr>
             <td class="small nowrap">{{ row.entry.entry_date|date:"j M Y" }}</td>
             <td class="small nowrap">{{ row.entry.get_entry_type_display }}</td>
-            <td class="num"><strong>{{ row.balance|money }}</strong></td>
             <td>
-              {{ row.entry.description|default:"--" }}
-              <div class="small muted">
-                {{ row.entry.get_kind_display }}
-                {% if row.entry.reference %} · {{ row.entry.reference }}{% endif %}
-                {% if row.entry.invoice_id %}
-                  · <a href="{% url 'billing:invoice_detail' row.entry.invoice_id %}">{{ row.entry.invoice.number }}</a>
-                {% endif %}
-                {% if row.entry.created_by %} · by {{ row.entry.created_by.get_short_name|default:row.entry.created_by.username }}{% endif %}
-                {% if row.entry.edited_at %} · <span style="color:var(--warn);">edited {{ row.entry.edited_at|date:"j M Y" }}</span>{% endif %}
-              </div>
+              <strong>{{ row.amount|money }}</strong>
+              {% if row.amount_history %}
+                <button
+                  class="ledger-edited-link"
+                  type="button"
+                  @click="editHistoryEntry = {{ row.entry.pk }}; editHistoryOpen = true"
+                >(edited)</button>
+              {% endif %}
             </td>
-            <td class="num">
+            <td>
+              {% if row.entry.description %}{{ row.entry.description }}{% else %}--{% endif %}
+            </td>
+            <td>
               {% if row.entry.is_manual %}
                 <a class="small" href="{% url 'ledger:entry_edit' customer.pk row.entry.pk %}">Edit</a>
               {% endif %}
@@ -131,38 +187,26 @@
           </tr>
         {% endfor %}
 
-        <tr x-show="!adding">
-          <td colspan="5" class="table__action">
-            <button
-              class="btn btn--primary btn--sm"
-              type="button"
-              @click="adding = true; $nextTick(() => $refs.entryAmount && $refs.entryAmount.focus())"
-            >
-              + Add entry
-            </button>
-          </td>
-        </tr>
-
         <tr class="table__editor" x-show="adding" x-cloak>
-          <td class="nowrap">
+          <td class="nowrap" style="text-align: center;">
             {{ entry_form.entry_date }}
             {% for error in entry_form.entry_date.errors %}
               <span class="field__error">{{ error }}</span>
             {% endfor %}
           </td>
-          <td>
+          <td style="text-align: center;">
             {{ entry_form.entry_type }}
             {% for error in entry_form.entry_type.errors %}
               <span class="field__error">{{ error }}</span>
             {% endfor %}
           </td>
-          <td class="num">
+          <td style="text-align: center;">
             {{ entry_form.amount }}
             {% for error in entry_form.amount.errors %}
               <span class="field__error">{{ error }}</span>
             {% endfor %}
           </td>
-          <td>
+          <td style="text-align: center;">
             {{ entry_form.note }}
             {% for error in entry_form.note.errors %}
               <span class="field__error">{{ error }}</span>
@@ -185,14 +229,24 @@
       {% if rows %}
         <tfoot>
           <tr>
-            <th colspan="2">Balance</th>
-            <th class="num">{{ closing|money }}</th>
+            <th colspan="2" style="text-align: center;">Balance</th>
+            <th style="text-align: center;">{{ closing|money }}</th>
             <th></th>
             <th></th>
           </tr>
         </tfoot>
       {% endif %}
     </table>
+  </div>
+
+  <div class="ledger-add-action" x-show="!adding">
+    <button
+      class="btn btn--primary btn--sm"
+      type="button"
+      @click="adding = true; $nextTick(() => $refs.entryAmount && $refs.entryAmount.focus())"
+    >
+      + Add entry
+    </button>
   </div>
 
   <form
@@ -206,69 +260,145 @@
   </form>
 </div>
 
-<div class="card">
-  <div class="card__head">
-    <span class="card__title">Account History</span>
-    <span class="small muted">{{ history|length }} record{{ history|length|pluralize }}</span>
-  </div>
+</div>
 
-  <div class="invoice-history">
-    {% for row in history %}
-      {% if row.kind == "bill" %}
-        {% with invoice=row.invoice %}
-          <a class="invoice-history__row" href="{% url 'billing:invoice_detail' invoice.pk %}">
-            <span class="invoice-history__main">
-              <strong>{{ invoice.number|default:"Draft" }}</strong>
-              <span class="small muted">Bill · {{ row.date|date:"j M Y" }}</span>
-            </span>
-            <span class="invoice-history__side">
-              <span class="small">{{ invoice.total|money }}</span>
-              {% if invoice.status == "void" %}
-                <span class="badge badge--muted">Voided</span>
-              {% elif invoice.balance_due <= 0 %}
-                <span class="badge badge--ok">Paid</span>
-              {% elif invoice.amount_paid > 0 %}
-                <span class="badge badge--warn">Part paid</span>
-              {% else %}
-                <span class="badge badge--danger">On credit</span>
-              {% endif %}
-            </span>
-          </a>
-        {% endwith %}
-      {% else %}
-        {% with receipt=row.receipt %}
-          <a class="invoice-history__row" href="{{ row.url }}">
-            <span class="invoice-history__main">
-              <strong>{{ receipt.reference }}</strong>
-              <span class="small muted">Receipt · {{ row.date|date:"j M Y" }}</span>
-            </span>
-            <span class="invoice-history__side">
-              <span class="small">{{ receipt.amount|money }}</span>
-              {% if receipt.voided_at %}
-                <span class="badge badge--muted">Voided</span>
-              {% elif receipt.cleared %}
-                <span class="badge badge--ok">Cleared</span>
-              {% else %}
-                <span class="badge badge--ok">Received</span>
-              {% endif %}
-            </span>
-          </a>
-        {% endwith %}
+{% if show_customer_form %}
+<div class="modal" x-show="customerEditOpen" x-cloak @keydown.escape.window="customerEditOpen = false">
+  <div class="modal__scrim" @click="customerEditOpen = false"></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="customer-edit-title">
+    <div class="modal__head">
+      <div>
+        <h2 class="modal__title" id="customer-edit-title">Edit customer</h2>
+        <p class="small muted">Update this account's customer details.</p>
+      </div>
+      <button class="modal__close" type="button" @click="customerEditOpen = false" aria-label="Close">
+        &times;
+      </button>
+    </div>
+
+    <form method="post" action="{% url 'ledger:customer_edit' customer.pk %}">
+      {% csrf_token %}
+      {% if customer_form.non_field_errors %}
+        <div class="alert alert--error">{{ customer_form.non_field_errors }}</div>
       {% endif %}
-    {% empty %}
-      <div class="empty">
-        <div class="empty__title">No previous records</div>
-        <div>Bills and payment receipts will appear here.</div>
+
+      <div class="ledger-edit-row">
+        <div class="ledger-edit-field">
+          <label for="{{ customer_form.name.id_for_label }}">Name</label>
+          {{ customer_form.name }}
+          {% for error in customer_form.name.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="ledger-edit-field">
+          <label for="{{ customer_form.phone.id_for_label }}">Mobile</label>
+          {{ customer_form.phone }}
+          {% for error in customer_form.phone.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+      <div class="ledger-edit-field">
+        <label for="{{ customer_form.address.id_for_label }}">Address</label>
+        {{ customer_form.address }}
+        {% for error in customer_form.address.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+      </div>
+      <div class="ledger-edit-actions">
+        <button class="btn btn--primary" type="submit">Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{% if edit_entry %}
+<div class="modal" x-show="editOpen" x-cloak @keydown.escape.window="editOpen = false">
+  <div class="modal__scrim" @click="editOpen = false"></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="entry-edit-title">
+    <div class="modal__head">
+      <div>
+        <h2 class="modal__title" id="entry-edit-title">Edit entry</h2>
+        <p class="small muted">{{ customer.name }}</p>
+      </div>
+      <a class="modal__close" href="{% url 'ledger:detail' customer.pk %}" aria-label="Close">&times;</a>
+    </div>
+
+    <form method="post" action="{% url 'ledger:entry_edit' customer.pk edit_entry.pk %}">
+      {% csrf_token %}
+      {% if edit_form.direction %}{{ edit_form.direction.as_hidden }}{% endif %}
+      {% if edit_form.non_field_errors %}
+        <div class="alert alert--error">{{ edit_form.non_field_errors }}</div>
+      {% endif %}
+
+      <div class="ledger-edit-row">
+        <div class="ledger-edit-field">
+          <label for="{{ edit_form.entry_date.id_for_label }}">Date</label>
+          {{ edit_form.entry_date }}
+          {% for error in edit_form.entry_date.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="ledger-edit-field">
+          <label for="{{ edit_form.entry_type.id_for_label }}">Type</label>
+          {{ edit_form.entry_type }}
+          {% for error in edit_form.entry_type.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+
+      <div class="ledger-edit-field">
+        <label for="{{ edit_form.amount.id_for_label }}">Amount</label>
+        {{ edit_form.amount }}
+        {% for error in edit_form.amount.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+      </div>
+
+      <div class="ledger-edit-field">
+        <label for="{{ edit_form.description.id_for_label }}">Notes</label>
+        {{ edit_form.description }}
+        {% for error in edit_form.description.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+      </div>
+
+      <div class="ledger-edit-actions">
+        <button class="btn btn--primary" type="submit">Save changes</button>
+      </div>
+    </form>
+
+    <form
+      class="ledger-edit-delete"
+      method="post"
+      action="{% url 'ledger:entry_delete' customer.pk edit_entry.pk %}"
+      onsubmit="return confirm('Delete this entry? The account balance will change.');"
+    >
+      {% csrf_token %}
+      <button class="btn btn--danger" type="submit">Delete entry</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="modal" x-show="editHistoryOpen" x-cloak @keydown.escape.window="editHistoryOpen = false">
+  <div class="modal__scrim" @click="editHistoryOpen = false"></div>
+  <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="entry-edit-history-title">
+    <div class="modal__head">
+      <h2 class="modal__title" id="entry-edit-history-title">Edited amount history</h2>
+      <button class="modal__close" type="button" @click="editHistoryOpen = false" aria-label="Close">
+        &times;
+      </button>
+    </div>
+    {% for history in amount_edit_histories %}
+      <div x-show="editHistoryEntry === {{ history.entry_id }}">
+        <div class="summary-row">
+          <span>
+            <s>{{ history.changes.0.before|money }}</s>
+            {% for change in history.changes %}
+              &rarr;
+              {% if forloop.last %}
+                {{ change.after|money }}
+              {% else %}
+                <s>{{ change.after|money }}</s>
+              {% endif %}
+            {% endfor %}
+          </span>
+        </div>
       </div>
     {% endfor %}
-  </div>
-
-  {% if history %}
-    <div class="small muted" style="padding:10px 18px;border-top:1px solid var(--line);">
-      Bill status is as recorded when the bill was made.
+    <div class="modal__actions">
+      <button type="button" class="btn btn--ghost" @click="editHistoryOpen = false">Close</button>
     </div>
-  {% endif %}
-</div>
+  </div>
 </div>
 
 <div class="modal" x-show="detailsOpen" x-cloak @keydown.escape.window="detailsOpen = false">

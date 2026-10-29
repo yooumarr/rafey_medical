@@ -44,6 +44,7 @@
   <dl class="bill__meta">
     <div><dt>Received from</dt><dd>{{ customer.name }}</dd></div>
     {% if customer.phone %}<div><dt>Phone</dt><dd>{{ customer.phone }}</dd></div>{% endif %}
+    {% if date_from and date_to %}<div><dt>Period</dt><dd>{{ date_from|date:"j M Y" }} to {{ date_to|date:"j M Y" }}</dd></div>{% endif %}
   </dl>
 
   <div class="bill__totals" style="margin-top:22px;">

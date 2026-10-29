@@ -154,15 +154,15 @@ class LedgerTestCase(TestCase):
         self.assertEqual(caught.exception.field, "note")
 
     # -- the book itself --------------------------------------------------
-    def test_statement_rows_carry_a_running_balance(self):
+    def test_statement_rows_provide_amounts(self):
         invoice = self.sell(units=2)  # 200
         record_payment(invoice.customer, Decimal("50.00"), user=self.user)
         record_payment(invoice.customer, Decimal("25.00"), user=self.user)
 
         rows = statement_rows(invoice.customer)
         self.assertEqual(
-            [row["balance"] for row in rows],
-            [Decimal("200.00"), Decimal("150.00"), Decimal("125.00")],
+            [row["amount"] for row in rows],
+            [Decimal("200.00"), Decimal("-50.00"), Decimal("-25.00")],
         )
 
     def test_model_does_not_allow_silent_edits(self):
@@ -200,6 +200,39 @@ class LedgerTestCase(TestCase):
         self.assertEqual(change.before["credit"], "50.00")
         self.assertEqual(change.after["credit"], "120.00")
         self.assertEqual(change.changed_by, self.user)
+
+    def test_edited_entry_amount_has_clickable_history(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        entry = record_adjustment(
+            customer,
+            Decimal("800.00"),
+            user=self.user,
+            direction="debit",
+            note="Opening balance",
+        )
+        update_entry(
+            entry,
+            amount=Decimal("55.00"),
+            user=self.user,
+            description="Corrected opening balance",
+        )
+        update_entry(
+            entry,
+            amount=Decimal("66.00"),
+            user=self.user,
+            description="Corrected opening balance again",
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/")
+        html = response.content.decode()
+
+        self.assertContains(response, "(edited)")
+        self.assertContains(response, "Edited amount history")
+        self.assertRegex(
+            html,
+            r"<s>₹800\.00</s>\s*&rarr;\s*<s>₹55\.00</s>\s*&rarr;\s*₹66\.00",
+        )
 
     def test_adjustment_can_switch_side(self):
         customer = Customer.objects.create(name="Old Customer")
@@ -271,6 +304,25 @@ class LedgerTestCase(TestCase):
 
         self.assertEqual(response.context["customer_count"], 1)
         self.assertEqual(response.context["outstanding"], Decimal("200.00"))
+
+    def test_ledger_history_shows_latest_entry_amount(self):
+        invoice = self.sell(units=2)  # 200
+        customer = invoice.customer
+        record_adjustment(
+            customer,
+            Decimal("35.00"),
+            user=self.user,
+            direction="debit",
+            note="Latest adjustment",
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get("/ledger/")
+
+        history_row = response.context["history"][0]
+        self.assertEqual(history_row.latest_amount, Decimal("35.00"))
+        self.assertEqual(history_row.balance, Decimal("235.00"))
+        self.assertContains(response, "35.00")
 
     def test_search_finds_a_customer_with_no_debt(self):
         customer = Customer.objects.create(
@@ -360,9 +412,25 @@ class LedgerTestCase(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("name", response.context["form"].errors)
+        self.assertTemplateUsed(response, "ledger/detail.html")
+        self.assertIn("name", response.context["customer_form"].errors)
         customer.refresh_from_db()
         self.assertEqual(customer.name, "My Name")
+
+    def test_edit_customer_opens_modal_on_account_page(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        self.client.force_login(self.user)
+
+        response = self.client.get(f"/ledger/{customer.pk}/customer/edit/")
+
+        self.assertTemplateUsed(response, "ledger/detail.html")
+        self.assertContains(response, 'id="customer-edit-title"')
+        self.assertContains(response, "<h2 class=\"modal__title\" id=\"customer-edit-title\">Edit customer</h2>")
+        self.assertContains(response, "Save changes")
+        self.assertContains(response, "Name")
+        self.assertContains(response, "Mobile")
+        self.assertContains(response, "Address")
+        self.assertTrue(response.context["show_customer_form"])
 
     def test_account_page_has_customer_edit_and_add_entry_buttons(self):
         invoice = self.sell(units=1)
@@ -371,6 +439,11 @@ class LedgerTestCase(TestCase):
 
         response = self.client.get(f"/ledger/{customer.pk}/")
 
+        html = response.content.decode()
+        self.assertLess(
+            html.index(f'href="/ledger/"'),
+            html.index(f'href="/ledger/{customer.pk}/customer/edit/"'),
+        )
         self.assertContains(response, f"/ledger/{customer.pk}/customer/edit/")
         self.assertContains(response, f"/ledger/{customer.pk}/entries/new/")
         self.assertContains(response, "Add entry")
@@ -446,6 +519,32 @@ class LedgerTestCase(TestCase):
         entry.refresh_from_db()
         self.assertEqual(entry.entry_type, LedgerEntry.Type.GENERAL)
 
+    def test_edit_link_opens_the_entry_modal_on_the_account_page(self):
+        customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
+        entry = record_adjustment(
+            customer,
+            Decimal("100.00"),
+            user=self.user,
+            direction="debit",
+            note="Opening balance",
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            f"/ledger/{customer.pk}/entries/{entry.pk}/edit/"
+        )
+
+        self.assertTemplateUsed(response, "ledger/detail.html")
+        self.assertContains(response, 'id="entry-edit-title">Edit entry</h2>')
+        self.assertContains(response, "Save changes")
+        self.assertContains(response, "Delete entry")
+        self.assertContains(response, "Date")
+        self.assertContains(response, "Type")
+        self.assertContains(response, "Amount")
+        self.assertContains(response, "Notes")
+        self.assertNotContains(response, "They owe more")
+        self.assertNotContains(response, "They paid / write-off")
+
     def test_add_entry_needs_a_positive_amount(self):
         customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
         self.client.force_login(self.user)
@@ -475,7 +574,7 @@ class LedgerTestCase(TestCase):
 
         self.assertRegex(
             response.content.decode(),
-            r'<td>\s*--\s*<div class="small muted">',
+            r'<td>\s*--\s*</td>',
         )
 
     def test_add_entry_without_a_note_uses_a_default(self):
@@ -489,7 +588,7 @@ class LedgerTestCase(TestCase):
 
         self.assertEqual(response.status_code, 302)
         entry = LedgerEntry.objects.get(customer=customer)
-        self.assertEqual(entry.description, "Amount owed")
+        self.assertEqual(entry.description, "--")
         self.assertEqual(entry.debit, Decimal("80.00"))
 
     def test_add_entry_is_an_inline_row_on_the_account_page(self):
@@ -503,7 +602,7 @@ class LedgerTestCase(TestCase):
         self.assertContains(response, "<th>Type</th>")
         self.assertNotContains(response, "<th>Debit</th>")
         self.assertContains(response, "<th>Notes</th>")
-        self.assertContains(response, ">Amount</span>")
+        self.assertContains(response, "<th>Amount</th>")
         self.assertContains(response, 'placeholder="Add Notes"')
         self.assertContains(
             response,
@@ -531,7 +630,7 @@ class LedgerTestCase(TestCase):
         self.assertContains(response, "Receive payment")
         self.assertNotContains(response, "Print statement")
 
-    def test_account_history_lists_bills_with_payment_status(self):
+    def test_account_history_lists_bills_without_entry_or_status_columns(self):
         paid = self.sell(units=1, paid=Decimal("100.00"))
         customer = paid.customer
         self.sell(units=1, paid=Decimal("50.00"))  # part paid
@@ -547,12 +646,11 @@ class LedgerTestCase(TestCase):
             response, '<span class="card__title">Account history</span>'
         )
         self.assertContains(response, '<span class="card__title">Account History</span>')
-        self.assertContains(response, '<span class="badge badge--ok">Paid</span>')
-        self.assertContains(response, '<span class="badge badge--warn">Part paid</span>')
-        self.assertContains(
-            response, '<span class="badge badge--danger">On credit</span>'
-        )
-        self.assertContains(response, '<span class="badge badge--muted">Voided</span>')
+        self.assertContains(response, "<th>Date</th>")
+        self.assertContains(response, "<th>Entry</th>")
+        self.assertContains(response, '<th class="num">Amount</th>')
+        self.assertContains(response, "<th>Receipts</th>")
+        self.assertNotContains(response, "<th>Status</th>")
 
         for invoice in customer.invoices.all():
             self.assertContains(response, invoice.number)
@@ -573,9 +671,6 @@ class LedgerTestCase(TestCase):
         self.assertFalse(LedgerEntry.objects.filter(customer=customer).exists())
         response = self.client.get(f"/ledger/{customer.pk}/")
         self.assertContains(response, invoice.number)
-        self.assertContains(
-            response, '<span class="badge badge--danger">On credit</span>'
-        )
 
     def test_each_added_entry_adds_to_the_total_amount(self):
         customer = Customer.objects.create(name="Ledger Person", ledger_account=True)
@@ -664,7 +759,7 @@ class LedgerTestCase(TestCase):
         self.assertContains(
             response,
             (
-                f'<a class="btn btn--ghost btn--sm" '
+                f'<a class="btn btn--primary btn--sm" '
                 f'href="/ledger/{customer.pk}/advance/">Edit</a>'
             ),
             html=True,
@@ -713,6 +808,8 @@ class LedgerTestCase(TestCase):
     def test_receive_payment_and_receipt_show_the_type_breakdown(self):
         invoice = self.sell(units=2)  # 200 medicine debt
         customer = invoice.customer
+        customer.ledger_opened_on = date(2026, 1, 1)
+        customer.save(update_fields=["ledger_opened_on"])
         record_adjustment(
             customer,
             Decimal("80.00"),
@@ -751,13 +848,19 @@ class LedgerTestCase(TestCase):
         self.assertContains(receipt, "300.00")
         self.assertContains(receipt, "220.00")
         self.assertContains(receipt, "80.00")
+        self.assertContains(receipt, "1 Jan 2026")
+        self.assertContains(receipt, date_format(timezone.localdate(), "j M Y"))
 
         record = PaymentReceipt.objects.get()
         self.assertEqual(record.total_before, Decimal("300.00"))
         self.assertEqual(record.medicine_total, Decimal("220.00"))
         self.assertEqual(record.general_total, Decimal("80.00"))
+        self.assertEqual(record.date_from, date(2026, 1, 1))
+        self.assertEqual(record.date_to, record.received_on)
 
         page = self.client.get(f"/ledger/{customer.pk}/")
+        self.assertContains(page, "1 Jan 2026")
+        self.assertContains(page, date_format(record.received_on, "j M Y"))
         match = re.search(
             rf'href="(/ledger/{customer.pk}/receipt/\?t=[^"]+)"',
             page.content.decode(),
@@ -833,7 +936,7 @@ class LedgerTestCase(TestCase):
 
         page = self.client.get(f"/ledger/{customer.pk}/")
         self.assertContains(page, receipt.reference)
-        self.assertContains(page, '<span class="badge badge--ok">Cleared</span>')
+        self.assertContains(page, "<th>Receipts</th>")
         self.assertContains(page, f"/ledger/{customer.pk}/receipt/?t=")
 
         match = re.search(
@@ -878,7 +981,6 @@ class LedgerTestCase(TestCase):
         self.assertIsNone(receipt.entry)
         page = self.client.get(f"/ledger/{customer.pk}/")
         self.assertContains(page, receipt.reference)
-        self.assertContains(page, '<span class="badge badge--muted">Voided</span>')
 
     def test_receive_payment_collects_only_the_amount_left_after_advance(self):
         invoice = self.sell(units=2)  # owes 200

@@ -42,6 +42,101 @@
   --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
 }
 
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --surface: #151f30;
+  --surface-2: #1d2a3d;
+  --ink: #e5edf7;
+  --ink-2: #bdc9d8;
+  --ink-3: #91a1b5;
+  --line: #2b3a4f;
+  --line-strong: #40536b;
+
+  --brand: #14b8a6;
+  --brand-dark: #5eead4;
+  --brand-soft: #123b3b;
+  --brand-ring: rgba(45, 212, 191, 0.3);
+
+  --danger: #f87171;
+  --danger-soft: #3a2028;
+  --warn: #fbbf24;
+  --warn-soft: #3b3020;
+  --success: #34d399;
+  --success-soft: #15362f;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 24px 48px -20px rgba(0, 0, 0, 0.7);
+}
+
+html[data-theme="dark"] body {
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] .topbar {
+  background: rgba(21, 31, 48, 0.94);
+}
+
+html[data-theme="dark"] .table tbody tr:hover {
+  background: #1a2739;
+}
+
+html[data-theme="dark"] .tab:hover,
+html[data-theme="dark"] .invoice-history__row:hover {
+  background: #26364b;
+}
+
+html[data-theme="dark"] .btn--danger:hover {
+  background: #4a2932;
+}
+
+html[data-theme="dark"] .badge--ok {
+  border-color: #256553;
+}
+
+html[data-theme="dark"] .badge--warn {
+  border-color: #755c2b;
+}
+
+html[data-theme="dark"] .badge--danger {
+  border-color: #7d3b45;
+}
+
+html[data-theme="dark"] .alert--success {
+  color: #a7f3d0;
+}
+
+html[data-theme="dark"] .alert--warning {
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .alert--error {
+  color: #fecaca;
+}
+
+html[data-theme="dark"] .bill {
+  background: #fff;
+  color: #0f172a;
+  --ink: #0f172a;
+  --ink-2: #475569;
+  --ink-3: #8a97a8;
+  --line: #e4e9f0;
+  --line-strong: #cfd8e3;
+}
+
+.theme-toggle__moon {
+  display: none;
+}
+
+html[data-theme="dark"] .theme-toggle__sun {
+  display: none;
+}
+
+html[data-theme="dark"] .theme-toggle__moon {
+  display: block;
+}
+
 *,
 *::before,
 *::after {
@@ -228,6 +323,12 @@ a:hover {
   gap: 14px;
   font-size: 13.5px;
   color: var(--ink-2);
+}
+
+.topbar__right,
+.topbar__right .link-btn,
+.topbar__right .theme-toggle {
+  font-weight: 700;
 }
 
 .user-chip {
@@ -554,6 +655,12 @@ table.table {
   white-space: nowrap;
 }
 
+.ledger-list-grid .table thead th,
+.ledger-cols .table thead th {
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
 .table td {
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
@@ -652,6 +759,37 @@ table.table {
   margin-bottom: 6px;
 }
 
+.ledger-edit-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ledger-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
+  min-width: 0;
+}
+
+.ledger-edit-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.ledger-edit-actions,
+.ledger-edit-delete {
+  display: flex;
+  margin-top: 16px;
+}
+
+.ledger-edit-actions .btn,
+.ledger-edit-delete .btn {
+  width: 100%;
+}
+
 .modal__title {
   margin: 0;
   font-size: 19px;
@@ -733,6 +871,10 @@ table.table {
   .modal__actions .btn {
     flex: 1 1 100%;
     justify-content: center;
+  }
+
+  .ledger-edit-row {
+    gap: 8px;
   }
 }
 
@@ -891,6 +1033,14 @@ table.table {
   box-shadow: var(--shadow-sm);
 }
 
+.stats--ledger {
+  position: sticky;
+  top: 64px;
+  z-index: 15;
+  padding: 10px 0;
+  background: var(--bg);
+}
+
 .stats--4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -935,18 +1085,114 @@ table.table {
   align-items: start;
 }
 
-/* Ledger account: Entries take the width of the first two stat cards, with
-   the permanent bill history under the advance card. */
+.ledger-list-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.ledger-list-main,
+.ledger-list-history {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ledger-list-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ledger-list-search form {
+  flex: 1;
+  min-width: min(100%, 260px);
+}
+
+.ledger-list-search__input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Ledger account: summaries and account history stack on the left;
+   the entries table stays in the right column. */
 .ledger-cols {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 16px;
   align-items: start;
 }
 
-.ledger-cols__main {
-  grid-column: span 2;
+.ledger-customer-title {
+  font-size: 28px;
+}
+
+.ledger-left {
+  grid-column: 1;
+  display: grid;
+  gap: 16px;
+  align-content: start;
   min-width: 0;
+}
+
+.stats--ledger {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 0;
+  gap: 8px;
+}
+
+.ledger-history {
+  min-width: 0;
+}
+
+.ledger-cols__main {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.ledger-entries-scroll {
+  max-height: min(520px, calc(100vh - 300px));
+  overflow: auto;
+}
+
+.ledger-entries-scroll .table--centered td {
+  text-align: center;
+}
+
+.ledger-entries-scroll .table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.ledger-edited-link {
+  display: block;
+  margin: 2px auto 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-dark);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ledger-edited-link:hover {
+  text-decoration: underline;
+}
+
+.ledger-add-action {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 
 .invoice-history {
@@ -1646,12 +1892,41 @@ table.table {
 
   .stats,
   .grid-two,
-  .ledger-cols {
+  .ledger-cols,
+  .ledger-list-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats--ledger {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .ledger-left {
+    grid-column: auto;
+  }
+
+  .stats--ledger .stat {
+    min-width: 0;
+    padding: 9px;
+  }
+
+  .stats--ledger .stat__label {
+    font-size: 9px;
+  }
+
+  .stats--ledger .stat__value {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+
+  .stats--ledger .stat__meta {
+    display: none;
   }
 
   .ledger-cols__main {
     grid-column: auto;
+    grid-row: auto;
   }
 
   .form-grid,

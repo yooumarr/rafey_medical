@@ -26,18 +26,19 @@
   </div>
 </div>
 
-<div class="card" style="margin-bottom:20px;">
-  <div class="card__body" style="padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-    <form method="get" class="inline-actions" style="margin:0;">
-      <input type="text" name="q" value="{{ query }}" placeholder="Search name or phone…" style="width:260px;">
-      <button class="btn btn--ghost btn--sm" type="submit">Search</button>
-      {% if query %}<a class="btn btn--ghost btn--sm" href="{% url 'ledger:list' %}">Clear</a>{% endif %}
-    </form>
-    <span class="small muted">Search filters both tables</span>
-  </div>
-</div>
+<div class="ledger-list-grid">
+  <div class="ledger-list-main">
+    <div class="card">
+      <div class="card__body ledger-list-search">
+        <form method="get" class="inline-actions" style="margin:0;">
+          <input type="text" name="q" value="{{ query }}" placeholder="Search name or phone…" class="ledger-list-search__input">
+          <button class="btn btn--ghost btn--sm" type="submit">Search</button>
+          {% if query %}<a class="btn btn--ghost btn--sm" href="{% url 'ledger:list' %}">Clear</a>{% endif %}
+        </form>
+        <span class="small muted">Search filters both tables</span>
+      </div>
+    </div>
 
-<div class="grid-two">
   <div class="card">
     <div class="card__head">
       <span class="card__title">Customers</span>
@@ -49,7 +50,7 @@
         <thead>
           <tr>
             <th>Customer</th>
-            <th class="num">Outstanding</th>
+            <th class="num">Total Pending</th>
             <th></th>
           </tr>
         </thead>
@@ -95,7 +96,9 @@
       </table>
     </div>
   </div>
+  </div>
 
+  <div class="ledger-list-history">
   <div class="card">
     <div class="card__head">
       <span class="card__title">History</span>
@@ -111,7 +114,7 @@
             <th>Customer</th>
             <th>Last entry</th>
             <th class="num">Entries</th>
-            <th class="num">Outstanding</th>
+            <th class="num">Amount</th>
             <th></th>
           </tr>
         </thead>
@@ -125,14 +128,12 @@
               <td class="small nowrap">
                 {% if row.last_entry %}{{ row.last_entry|date:"j M Y" }}{% else %}<span class="muted">—</span>{% endif %}
               </td>
-              <td class="num">{{ row.entry_count }}</td>
+              <td class="num">{{ row.entry_count }}              </td>
               <td class="num">
-                {% if row.balance > 0 %}
-                  <strong style="color:var(--warn);">{{ row.balance|money }}</strong>
-                {% elif row.balance < 0 %}
-                  <span class="badge badge--ok">Credit {{ row.balance|money }}</span>
+                {% if row.latest_amount != None %}
+                  {{ row.latest_amount|money }}
                 {% else %}
-                  <span class="muted">Settled</span>
+                  <span class="muted">—</span>
                 {% endif %}
               </td>
               <td class="num"><a class="small" href="{% url 'ledger:detail' row.pk %}">Open</a></td>
@@ -158,6 +159,7 @@
         </tbody>
       </table>
     </div>
+  </div>
   </div>
 </div>
 {% endblock %}
