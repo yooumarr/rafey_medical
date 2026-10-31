@@ -758,6 +758,34 @@ class StockEntryModalTests(TestCase):
         )
         self.assertEqual(tablet.stock_label(25), "2 strips + 5 pcs")
 
+    def test_draft_bill_can_be_cancelled_and_removed(self):
+        distributor = Distributor.objects.create(name="Cancel Supplier")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor,
+            invoice_number="CANCEL-1",
+            pdf=self.purchase_pdf(),
+        )
+        pdf_name = bill.pdf.name
+
+        cancelled = self.client.post(
+            f"/stock/bills/{bill.pk}/", {"action": "cancel_bill"}
+        )
+
+        self.assertRedirects(cancelled, "/stock/bills/")
+        self.assertEqual(PurchaseBill.objects.count(), 0)
+        self.assertFalse(bill.pdf.storage.exists(pdf_name))
+
+        posted = PurchaseBill.objects.create(
+            distributor=distributor,
+            invoice_number="CANCEL-2",
+            status=PurchaseBill.Status.POSTED,
+        )
+        stopped = self.client.post(
+            f"/stock/bills/{posted.pk}/", {"action": "cancel_bill"}
+        )
+        self.assertRedirects(stopped, f"/stock/bills/{posted.pk}/")
+        self.assertTrue(PurchaseBill.objects.filter(pk=posted.pk).exists())
+
     def test_purchase_bill_can_be_saved_without_a_file(self):
         response = self.client.post(
             "/stock/bills/new/",

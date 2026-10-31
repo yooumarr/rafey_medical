@@ -508,6 +508,18 @@ def purchase_bill_detail(request, pk: int):
             else:
                 messages.success(request, "Bill line removed.")
             return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+        elif action == "cancel_bill":
+            if bill.status != PurchaseBill.Status.DRAFT:
+                messages.error(request, "Only draft bills can be cancelled.")
+                return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+            invoice_number = bill.invoice_number
+            bill.pdf.delete(save=False)
+            bill.delete()
+            messages.success(
+                request,
+                f"Bill {invoice_number} cancelled and removed. Nothing was added to stock.",
+            )
+            return redirect("inventory:purchase_bill_list")
         elif action == "post":
             try:
                 post_purchase_bill(
