@@ -23,7 +23,7 @@
   <form method="get" class="stock-list-search">
       <input type="hidden" name="tab" value="{{ tab }}">
       <input type="hidden" name="sort" value="{{ sort }}">
-      <input type="text" name="q" value="{{ query }}" placeholder="Item, batch or code…" aria-label="Search stock">
+      <input type="text" name="q" value="{{ query }}" placeholder="Item, batch or barcode…" aria-label="Search stock">
       <button class="btn btn--primary btn--sm stock-list-search__submit" type="submit" aria-label="Search stock" title="Search">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7"></circle>
@@ -103,7 +103,7 @@
           <tr>
             <td>
               <strong>{{ batch.product.display_name }}</strong>
-              <div class="small muted">{{ batch.product.manufacturer.name }} · {{ batch.product.code }}</div>
+              <div class="small muted">{{ batch.product.manufacturer.name }}</div>
             </td>
             <td class="small nowrap">
               {{ batch.batch_no }}

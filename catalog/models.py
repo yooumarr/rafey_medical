@@ -6,7 +6,6 @@ expiry live on :class:`inventory.models.Batch` because they differ per delivery.
 
 from __future__ import annotations
 
-import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import models
@@ -65,12 +64,6 @@ class Product(TimeStampedModel):
         H1 = "H1", "Schedule H1"
         X = "X", "Schedule X"
 
-    code = models.CharField(
-        max_length=24,
-        unique=True,
-        blank=True,
-        help_text="Short internal code. Generated automatically if left blank.",
-    )
     name = models.CharField(max_length=160)
     manufacturer = models.ForeignKey(
         Manufacturer, on_delete=models.PROTECT, related_name="products"
@@ -113,7 +106,7 @@ class Product(TimeStampedModel):
 
     class Meta:
         ordering = ["name", "strength"]
-        indexes = [models.Index(fields=["name"]), models.Index(fields=["code"])]
+        indexes = [models.Index(fields=["name"])]
         constraints = [
             models.UniqueConstraint(
                 fields=["data_source", "source_id"],
@@ -240,24 +233,8 @@ class Product(TimeStampedModel):
                 return option["pieces"] * units
         raise ValueError(f"{unit!r} is not a sellable unit for {self.display_name}")
 
-    # -- codes -------------------------------------------------------------
+    # -- unit handling ------------------------------------------------------
     def save(self, *args, **kwargs):
-        if not self.code:
-            self.code = self._generate_code()
         if not self.mrp:
             self.mrp = Decimal("0.00")
         super().save(*args, **kwargs)
-
-    def _generate_code(self) -> str:
-        raw = re.sub(r"[^A-Za-z0-9]", "", f"{self.name}{self.strength}").upper()
-        base = raw[:12] or "ITEM"
-        candidate = base
-        suffix = 1
-        while (
-            Product.objects.filter(code=candidate)
-            .exclude(pk=self.pk)
-            .exists()
-        ):
-            suffix += 1
-            candidate = f"{base}{suffix}"
-        return candidate

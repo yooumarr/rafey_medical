@@ -61,12 +61,10 @@ def search_products(query: str, limit: int = 15) -> list[dict]:
     if query:
         products = products.filter(
             Q(name__icontains=query)
-            | Q(code__icontains=query)
             | Q(strength__icontains=query)
             | Q(manufacturer__name__icontains=query)
         ).annotate(
             match_rank=Case(
-                When(code__iexact=query, then=Value(0)),
                 When(name__iexact=query, then=Value(1)),
                 default=Value(2),
                 output_field=IntegerField(),
@@ -113,7 +111,6 @@ def _serialize_batch(batch: Batch) -> dict:
 def serialize_product(product: Product) -> dict:
     return {
         "id": product.pk,
-        "code": product.code,
         "name": product.name,
         "display_name": product.display_name,
         "strength": product.strength,
@@ -312,7 +309,6 @@ def create_invoice(
                 invoice=invoice,
                 batch=batch,
                 product_name=product.display_name,
-                product_code=product.code,
                 batch_no=batch.batch_no,
                 expiry_label=batch.expiry_label,
                 sold_unit=contained_unit if is_whole_line else InvoiceLine.Unit.PIECE,

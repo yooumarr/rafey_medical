@@ -86,8 +86,6 @@
                 <span x-text="product.company"></span>
                 <span> · </span>
                 <span x-text="product.form"></span>
-                <span> · </span>
-                <span x-text="product.code"></span>
                 <template x-if="product.batch_id">
                   <span>
                     <span> · Batch </span>
@@ -130,8 +128,6 @@
             <div class="cart__name" x-text="line.product.display_name"></div>
             <div class="cart__sub">
               <span x-text="line.product.company"></span>
-              <span> · </span>
-              <span x-text="line.product.code"></span>
               <template x-if="line.product.batch_id">
                 <span>
                   <span> · Batch </span>
