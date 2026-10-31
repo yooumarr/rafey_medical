@@ -41,7 +41,7 @@
   <div class="alert alert--warning purchase-bill-note">No readable text was found in the bill file. Enter the bill lines below after checking the paper, scanned bill, or file.</div>
 {% endif %}
 
-<div class="card stock-list-card">
+<div class="card stock-list-card" x-data="{ lineOpen: {{ line_modal_open|yesno:'true,false' }}, itemOpen: {{ item_modal_open|yesno:'true,false' }}, removeLine: null, removeName: null, openRemove(name, id) { this.removeName = name; this.removeLine = id } }">
   <div class="table-wrap">
     <table class="table stock-list-table">
       <thead>
@@ -61,22 +61,117 @@
             <td>
               {% if bill.status == "draft" %}
                 <a class="btn btn--ghost btn--sm" href="{% url 'inventory:purchase_bill_detail' bill.pk %}?edit_line={{ line.pk }}">Edit</a>
-                <form method="post" class="inline-form">
-                  {% csrf_token %}<input type="hidden" name="action" value="remove_line"><input type="hidden" name="line_id" value="{{ line.pk }}">
-                  <button class="btn btn--ghost btn--sm" type="submit">Remove</button>
-                </form>
+                <button class="btn btn--ghost btn--sm" type="button" @click="openRemove('{{ line.product.display_name|escapejs }}', {{ line.pk }})">Remove</button>
               {% elif line.batch %}
                 <span class="small">{{ line.batch.internal_code }}</span>
               {% endif %}
             </td>
           </tr>
         {% empty %}
-          <tr><td colspan="9"><div class="empty"><div class="empty__title">No bill lines added</div><div>Add each checked line from the invoice. The PDF is retained as a reference.</div></div></td></tr>
+          <tr><td colspan="9"><div class="empty"><div class="empty__title">No bill lines added</div><div>Add each checked line from the invoice. The bill file is retained as a reference.</div></div></td></tr>
         {% endfor %}
       </tbody>
       <tfoot><tr><th colspan="7">Bill total</th><th class="num">{{ bill.total|money }}</th><th></th></tr></tfoot>
     </table>
   </div>
+
+  {% if bill.status == "draft" %}
+    <div class="card__body purchase-bill-table-actions">
+      <a class="btn btn--primary" href="?add=1">Add line</a>
+    </div>
+  {% endif %}
+
+  {% if bill.status == "draft" %}
+    <div class="modal purchase-bill-line-modal" x-show="lineOpen" x-cloak @keydown.escape.window="lineOpen = false">
+      <div class="modal__scrim" @click="lineOpen = false"></div>
+      <div class="modal__panel modal__panel--wide" role="dialog" aria-modal="true" aria-labelledby="bill-line-title">
+        <div class="modal__head">
+          <div>
+            <h2 class="modal__title" id="bill-line-title">{% if editing_line_id %}Edit bill line{% else %}Add checked bill line{% endif %}</h2>
+            <p class="small muted">Check the item, batch, expiry, quantity, rate and MRP against the delivered goods.</p>
+          </div>
+          <button class="modal__close" type="button" @click="lineOpen = false" aria-label="Close">&times;</button>
+        </div>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="{% if editing_line_id %}save_line{% else %}add_line{% endif %}">
+          {% if editing_line_id %}<input type="hidden" name="line_id" value="{{ editing_line_id }}">{% endif %}
+          {% if line_form.non_field_errors %}<div class="alert alert--error">{{ line_form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid">
+            {% include "partials/field.html" with field=line_form.product %}
+            {% include "partials/field.html" with field=line_form.batch_no %}
+            {% include "partials/field.html" with field=line_form.expiry %}
+            {% include "partials/field.html" with field=line_form.quantity %}
+            {% include "partials/field.html" with field=line_form.unit %}
+            {% include "partials/field.html" with field=line_form.purchase_rate %}
+            {% include "partials/field.html" with field=line_form.mrp %}
+            {% include "partials/field.html" with field=line_form.notes span=True %}
+          </div>
+          <div class="modal__actions inline-actions">
+            <button class="btn btn--primary" type="submit">{% if editing_line_id %}Save line{% else %}Add line{% endif %}</button>
+            <button class="btn btn--ghost" type="button" @click="lineOpen = false; itemOpen = true">Item not in the list? Add item</button>
+            <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_detail' bill.pk %}">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal purchase-bill-item-modal" x-show="itemOpen" x-cloak @keydown.escape.window="itemOpen = false">
+      <div class="modal__scrim" @click="itemOpen = false"></div>
+      <div class="modal__panel modal__panel--wide" role="dialog" aria-modal="true" aria-labelledby="bill-item-title">
+        <div class="modal__head">
+          <div>
+            <h2 class="modal__title" id="bill-item-title">Add item to Items</h2>
+            <p class="small muted">Saved once, then pick it in the bill line.</p>
+          </div>
+          <button class="modal__close" type="button" @click="itemOpen = false" aria-label="Close">&times;</button>
+        </div>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_item">
+          {% if item_form.non_field_errors %}<div class="alert alert--error">{{ item_form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid">
+            {% include "partials/field.html" with field=item_form.name %}
+            {% include "partials/field.html" with field=item_form.company %}
+            {% include "partials/field.html" with field=item_form.form %}
+            {% include "partials/field.html" with field=item_form.strength %}
+            {% include "partials/field.html" with field=item_form.pieces_per_strip %}
+            {% include "partials/field.html" with field=item_form.strips_per_pack %}
+            {% include "partials/field.html" with field=item_form.mrp %}
+            {% include "partials/field.html" with field=item_form.reorder_level %}
+            {% include "partials/field.html" with field=item_form.schedule %}
+            {% include "partials/field.html" with field=item_form.is_active %}
+          </div>
+          <div class="modal__actions inline-actions">
+            <button class="btn btn--primary" type="submit">Add item</button>
+            <button class="btn btn--ghost" type="button" @click="itemOpen = false; lineOpen = true">Back to line</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal" x-show="removeName !== null" x-cloak @keydown.escape.window="removeName = null">
+      <div class="modal__scrim" @click="removeName = null"></div>
+      <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="bill-remove-title">
+        <div class="modal__head">
+          <div>
+            <h2 class="modal__title" id="bill-remove-title">Remove this line?</h2>
+            <p class="small muted" x-text="removeName"></p>
+          </div>
+          <button class="modal__close" type="button" @click="removeName = null" aria-label="Close">&times;</button>
+        </div>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="remove_line">
+          <input type="hidden" name="line_id" :value="removeLine">
+          <div class="modal__actions inline-actions">
+            <button class="btn btn--primary" type="submit">Remove line</button>
+            <button class="btn btn--ghost" type="button" @click="removeName = null">Keep it</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {% endif %}
 </div>
 
 {% if bill.status == "draft" %}
@@ -98,56 +193,6 @@
     </form>
   </div>
 </div>
-
-<div class="card order-add-line">
-  <div class="card__head"><span class="card__title">{% if editing_line_id %}Edit bill line{% else %}Add checked bill line{% endif %}</span></div>
-  <div class="card__body">
-    <form method="post">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="{% if editing_line_id %}save_line{% else %}add_line{% endif %}">
-      {% if editing_line_id %}<input type="hidden" name="line_id" value="{{ editing_line_id }}">{% endif %}
-      {% if line_form.non_field_errors %}<div class="alert alert--error">{{ line_form.non_field_errors }}</div>{% endif %}
-        <div class="form-grid purchase-bill-line-fields">
-          {% include "partials/field.html" with field=line_form.product %}
-          {% include "partials/field.html" with field=line_form.batch_no %}
-          {% include "partials/field.html" with field=line_form.expiry %}
-          {% include "partials/field.html" with field=line_form.quantity %}
-          {% include "partials/field.html" with field=line_form.unit %}
-          {% include "partials/field.html" with field=line_form.purchase_rate %}
-          {% include "partials/field.html" with field=line_form.mrp %}
-          {% include "partials/field.html" with field=line_form.notes span=True %}
-        </div>
-        <div class="inline-actions">
-          <button class="btn btn--primary" type="submit">{% if editing_line_id %}Save line{% else %}Add line{% endif %}</button>
-          {% if editing_line_id %}<a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_detail' bill.pk %}">Cancel edit</a>{% endif %}
-        </div>
-      </form>
-
-      <div class="purchase-bill-add-item">
-        <p class="small muted">Item not in the list? Add it here — it is saved to Items once, then pick it in the bill line above.</p>
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="add_item">
-          {% if item_form.non_field_errors %}<div class="alert alert--error">{{ item_form.non_field_errors }}</div>{% endif %}
-          <div class="form-grid purchase-bill-item-fields">
-            {% include "partials/field.html" with field=item_form.name %}
-            {% include "partials/field.html" with field=item_form.company %}
-            {% include "partials/field.html" with field=item_form.form %}
-            {% include "partials/field.html" with field=item_form.strength %}
-            {% include "partials/field.html" with field=item_form.pieces_per_strip %}
-            {% include "partials/field.html" with field=item_form.strips_per_pack %}
-            {% include "partials/field.html" with field=item_form.mrp %}
-            {% include "partials/field.html" with field=item_form.reorder_level %}
-            {% include "partials/field.html" with field=item_form.schedule %}
-            {% include "partials/field.html" with field=item_form.is_active %}
-          </div>
-          <div class="inline-actions">
-            <button class="btn btn--ghost" type="submit">Add item</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
 
   <div class="card purchase-bill-confirm">
     <div class="card__body">

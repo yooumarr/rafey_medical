@@ -1,4 +1,5 @@
 
+import csv
 import io
 from datetime import date
 from decimal import Decimal
@@ -643,6 +644,120 @@ class StockEntryModalTests(TestCase):
         self.assertIn("Cetzine 10 mg | ZN-07 | 50 | 45.50", bill.extracted_text)
         self.assertEqual(Path(bill.pdf.name).suffix, ".xlsx")
 
+    DPL_HEADERS = [
+        "CNick", "Vendor", "CUCode", "Customer", "Area", "City", "PinCode",
+        "InvNo", "InvDate", "OrderNo", "OrderDate", "Transport", "Freight",
+        "Paid", "LRNo", "LRDate", "CreditDays", "Ad", "Ls", "Tx", "InvAmt",
+        "CNote", "MfgrNick", "Manufacturer", "PrCode", "ProductDesc", "PPack",
+        "MyType", "MyMode", "BatchNo", "ExpDate", "Qty", "Free", "Rate", "MRP",
+        "Remark",
+    ]
+
+    def dpl_row(self, **overrides):
+        row = {
+            "Vendor": "D PLUS LIFE LLP", "InvNo": "DPL/572991",
+            "InvDate": "31/10/2026", "MyType": "SALE",
+            "Manufacturer": "WYETH (PFIZER)", "ProductDesc": "WYSOLONE 10MG DT TAB",
+            "PPack": "15S", "BatchNo": "RG8730", "ExpDate": "31/03/2028",
+            "Qty": "19", "Free": "0", "Rate": "15.61", "MRP": "19.02",
+            "Remark": "",
+        }
+        row.update(overrides)
+        return [row.get(header, "") for header in self.DPL_HEADERS]
+
+    def dpl_csv_bytes(self, rows):
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(self.DPL_HEADERS)
+        for row in rows:
+            writer.writerow(row)
+        return buffer.getvalue().encode("cp1252")
+
+    def test_csv_import_fills_invoice_creates_lines_and_items(self):
+        csv_bytes = self.dpl_csv_bytes(
+            [
+                self.dpl_row(Free="1"),
+                self.dpl_row(
+                    Manufacturer="HIMALAYA WELLNESS(ZEAL DIV)",
+                    ProductDesc="LIV 52 SYP (SML)", PPack="100Ml",
+                    BatchNo="111261019", ExpDate="31/07/2029", Qty="3", Free="0",
+                    Rate="106.66", MRP="140",
+                ),
+                self.dpl_row(ProductDesc="SCRATCH ROW", Qty="0"),
+                self.dpl_row(MyType="SCHEME"),
+            ]
+        )
+        response = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": Distributor.objects.create(name="D PLUS LIFE LLP").pk,
+                "invoice_number": "",
+                "invoice_date": "",
+                "pdf": SimpleUploadedFile(
+                    "M_Medica.CSV", csv_bytes, content_type="text/csv"
+                ),
+            },
+            follow=True,
+        )
+
+        bill = PurchaseBill.objects.get(invoice_number="DPL/572991")
+        self.assertRedirects(response, f"/stock/bills/{bill.pk}/")
+        self.assertEqual(bill.invoice_date, date(2026, 10, 31))
+        self.assertContains(response, "2 bill line(s) imported from the file")
+        self.assertContains(response, "2 new item(s) added to Items")
+        self.assertContains(response, "1 non-sale row(s), 1 incomplete row(s) skipped.")
+
+        tablet = Product.objects.get(name="WYSOLONE 10MG DT TAB")
+        self.assertEqual(tablet.pieces_per_strip, 15)
+        self.assertEqual(tablet.manufacturer.name, "WYETH (PFIZER)")
+
+        strip_line = tablet.purchase_bill_lines.get(bill=bill)
+        self.assertEqual(strip_line.unit, "strip")
+        self.assertEqual(strip_line.quantity, 20)  # 19 bought + 1 free
+        self.assertEqual(strip_line.purchase_rate, Decimal("15.61"))
+        self.assertEqual(strip_line.expiry_date, date(2028, 3, 1))
+        self.assertIn("Includes 1 free", strip_line.notes)
+
+        syrup = Product.objects.get(name="LIV 52 SYP (SML)")
+        syrup_line = syrup.purchase_bill_lines.get(bill=bill)
+        self.assertEqual(syrup_line.unit, "pack")
+        self.assertEqual(syrup_line.quantity, 3)
+        self.assertEqual(syrup.pieces_per_strip, 1)
+
+    def test_csv_bill_without_typed_invoice_number_is_rejected(self):
+        response = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": Distributor.objects.create(name="Manual Supplier").pk,
+                "invoice_number": "",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "Enter the invoice number from the bill, or upload its CSV/Excel file.",
+        )
+        self.assertEqual(PurchaseBill.objects.count(), 0)
+
+    def test_whole_unit_items_are_counted_in_units(self):
+        syrup = Product.objects.create(
+            name="Ascoril LS Syrup",
+            manufacturer=Manufacturer.objects.create(name="Glenmark"),
+            pieces_per_strip=1,
+            strips_per_pack=1,
+            mrp=Decimal("118.00"),
+        )
+        self.assertEqual(syrup.unit_options()[0]["label"], "Unit")
+        self.assertEqual(syrup.stock_label(6), "6 units")
+        tablet = Product.objects.create(
+            name="Paracetamol",
+            manufacturer=Manufacturer.objects.get_or_create(name="Cipla")[0],
+            pieces_per_strip=10,
+            strips_per_pack=1,
+            mrp=Decimal("25.00"),
+        )
+        self.assertEqual(tablet.stock_label(25), "2 strips + 5 pcs")
+
     def test_purchase_bill_can_be_saved_without_a_file(self):
         response = self.client.post(
             "/stock/bills/new/",
@@ -720,11 +835,13 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(product.mrp, Decimal("22.40"))
         self.assertTrue(product.is_active)
         self.assertRedirects(
-            added, f"/stock/bills/{bill.pk}/?product={product.pk}", fetch_redirect_response=False
+            added,
+            f"/stock/bills/{bill.pk}/?product={product.pk}&add=1",
+            fetch_redirect_response=False,
         )
 
         page = self.client.get(
-            f"/stock/bills/{bill.pk}/", {"product": product.pk}
+            f"/stock/bills/{bill.pk}/", {"product": product.pk, "add": "1"}
         )
         self.assertContains(page, f'<option value="{product.pk}" selected')
         self.assertContains(page, "22.40")

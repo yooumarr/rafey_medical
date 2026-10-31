@@ -140,7 +140,7 @@ class Product(TimeStampedModel):
     @property
     def pack_label(self) -> str:
         if self.strips_per_pack <= 1 and self.pieces_per_strip <= 1:
-            return "Pack"
+            return "Unit"
         if self.strips_per_pack <= 1:
             return f"Pack ({self.pieces_per_strip})"
         return f"Pack ({self.strips_per_pack}×{self.pieces_per_strip})"
@@ -180,7 +180,7 @@ class Product(TimeStampedModel):
             return [
                 {
                     "value": "pack",
-                    "label": "Pack",
+                    "label": "Unit",
                     "pieces": 1,
                     "price": str(self.price_for_unit("pack")),
                 }
@@ -220,6 +220,9 @@ class Product(TimeStampedModel):
             total = int(pieces or 0)
         except (TypeError, ValueError):
             total = 0
+        if self.pieces_per_strip <= 1 and self.strips_per_pack <= 1:
+            # Bottles, syrups, tubes: counted in whole units.
+            return f"{total:,} unit" + ("" if total == 1 else "s")
         if self.pieces_per_strip <= 1:
             return f"{total:,} pcs"
         strips, loose = divmod(abs(total), self.pieces_per_strip)
