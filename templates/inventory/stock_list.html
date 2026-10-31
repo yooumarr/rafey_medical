@@ -94,7 +94,7 @@
           <th class="num">Expiry</th>
           <th class="num">Stock</th>
           <th class="num">MRP / strip</th>
-          <th>Distributor</th>
+          <th>Distributor invoice</th>
           <th class="num">Received</th>
         </tr>
       </thead>
@@ -119,6 +119,7 @@
             <td class="small">
               {% if batch.distributor_id %}
                 <a href="{% url 'inventory:distributor_detail' batch.distributor_id %}">{{ batch.distributor.name }}</a>
+                {% if batch.distributor_invoice %}<div class="small muted">{{ batch.distributor_invoice }}</div>{% endif %}
               {% else %}
                 —
               {% endif %}

@@ -273,6 +273,17 @@ class Batch(models.Model):
         null=True,
         blank=True,
     )
+    distributor_invoice = models.CharField(
+        "distributor invoice no.",
+        max_length=80,
+        blank=True,
+        default="",
+        help_text=(
+            "Invoice number printed on the distributor bill that delivered "
+            "this batch. The same batch number can arrive from several "
+            "distributors; the invoice keeps them apart."
+        ),
+    )
     internal_code = models.CharField(
         max_length=24,
         unique=True,
@@ -289,8 +300,8 @@ class Batch(models.Model):
         ordering = ["expiry_date", "id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["product", "batch_no", "expiry_date"],
-                name="unique_batch_per_product",
+                fields=["product", "batch_no", "expiry_date", "distributor_invoice"],
+                name="unique_batch_per_product_and_invoice",
             )
         ]
         indexes = [
