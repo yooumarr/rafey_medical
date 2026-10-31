@@ -129,22 +129,26 @@ setting in the router.)
 Demo data is realistic but disposable: delete `db.sqlite3` and re-run `migrate`
 to start clean.
 
-### Import an Indian test-only product sample
+### Import the Indian pharmaceutical products dataset
 
-To populate the item master with a bounded sample from the Government of India's
-[PMBJP / Jan Aushadhi Product & MRP List](https://janaushadhi.gov.in/product-portfolio/product-mrp-list),
-run:
+The item master is seeded from the
+[Kaggle Indian pharmaceutical products dataset](https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products)
+(≈254,000 marketed Indian products with listed MRP, pack size and manufacturer):
 
 ```powershell
-.\.venv\Scripts\python.exe manage.py import_janaushadhi_sample --limit 200
+# Offline copy (recommended). Put the CSV anywhere, e.g. data/:
+.\.venv\Scripts\python.exe manage.py import_indian_pharma --file data\indian_pharmaceutical_products_clean.csv
+
+# Or let kagglehub download it for you (needs one extra pip package):
+.\.venv\Scripts\python.exe -m pip install kagglehub
+.\.venv\Scripts\python.exe manage.py import_indian_pharma
 ```
 
-The importer is repeatable, records each PMBJP catalogue ID and listed pack size, and
-uses the source's listed MRP. Items are inactive by default; add `--activate` only for
-local app testing. They remain marked `[TEST DATA]`, and no batches or stock are
-created. The source does not identify product manufacturers, so imported items use an
-explicit “manufacturer not listed” placeholder rather than inventing one. This is a
-PMBJP product catalogue, not a complete catalogue of all Indian pharmacy brands.
+Every product is imported as a real, active item with its catalogue ID and listed
+pack size; the manufacturer comes from the dataset itself. Discontinued products
+are skipped by default — add `--include-discontinued` to import them marked
+inactive. Re-running the command is safe: rows already present are skipped, never
+duplicated. `--dry-run` reports the counts without writing anything.
 
 ## Tests
 

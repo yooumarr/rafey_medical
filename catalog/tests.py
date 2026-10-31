@@ -1,9 +1,8 @@
-
-import json
+import os
+import tempfile
 from datetime import date
 from decimal import Decimal
-from io import BytesIO, StringIO
-from unittest.mock import patch
+from io import StringIO
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -184,137 +183,140 @@ class ProductModalTests(TestCase):
         self.assertIn("name", response.context["edit_form"].errors)
 
 
-class JanAushadhiImportTests(TestCase):
-    records = [
-        {
-            "productId": 901,
-            "genericName": "Paracetamol Tablets IP 500 mg",
-            "groupName": "Analgesic/Antipyretic/Anti-Inflammatory",
-            "unitSize": "10's",
-            "mrp": 25.5,
-            "status": 1,
-        },
-        {
-            "productId": 902,
-            "genericName": "Cough Syrup 100 ml",
-            "groupName": "Respiratory",
-            "unitSize": "100 ml bottle",
-            "mrp": 52.75,
-            "status": 1,
-        },
-        {
-            "productId": 903,
-            "genericName": "Cotton Ear Buds",
-            "groupName": "Surgical & Medical Consumables",
-            "unitSize": "100 Ear Buds",
-            "mrp": 12,
-            "status": 1,
-        },
-        {
-            "productId": 904,
-            "genericName": "Inactive product",
-            "groupName": "Antibiotics",
-            "unitSize": "10's",
-            "mrp": 10,
-            "status": 0,
-        },
-        {
-            "productId": 905,
-            "genericName": "No listed MRP",
-            "groupName": "Antibiotics",
-            "unitSize": "10's",
-            "mrp": 0,
-            "status": 1,
-        },
-    ]
+class IndianPharmaImportTests(TestCase):
+    """Importing the Kaggle Indian pharmaceutical products dataset."""
 
-    def api_response(self):
-        return BytesIO(
-            json.dumps(
-                {
-                    "responseCode": 200,
-                    "message": "record found successfully",
-                    "responseBody": {
-                        "newProductResponsesList": self.records,
-                        "pageIndex": 0,
-                        "pageSize": 20,
-                        "totalElement": 2445,
-                        "totalPages": 123,
-                        "isLastPage": True,
-                    },
-                }
-            ).encode()
+    HEADER = (
+        "product_id,brand_name,manufacturer,price_inr,is_discontinued,"
+        "dosage_form,pack_size,pack_unit,num_active_ingredients,"
+        "primary_ingredient,primary_strength,active_ingredients,"
+        "therapeutic_class,packaging_raw,manufacturer_raw\n"
+    )
+
+    ROWS = (
+        "501,Augmentin 625 Duo Tablet,Glaxo SmithKline Pharmaceuticals Ltd,"
+        '223.42,False,tablet,10.0,strip,2,Amoxycillin,500mg,'
+        '"[{\'name\': \'Amoxycillin\', \'strength\': \'500mg\'}]",antibiotic,'
+        "strip of 10 tablets,Glaxo SmithKline Pharmaceuticals Ltd\n"
+        "502,Allegra 120mg Tablet,Sanofi India  Ltd,218.81,False,tablet,10.0,strip,"
+        "1,Fexofenadine,120mg,antihistamine,strip of 10 tablets,"
+        "Sanofi India  Ltd\n"
+        "503,Ascoril LS Syrup,Glenmark Pharmaceuticals Ltd,118.0,False,syrup,100.0,"
+        "bottle,2,Ambroxol,30mg/5ml,bronchodilator,bottle of 100 ml Syrup,"
+        "Glenmark Pharmaceuticals Ltd\n"
+        "504,Old Pain Relief Tablet,Cipla Ltd,9.00,True,tablet,10.0,strip,1,"
+        "Paracetamol,500mg,analgesic,strip of 10 tablets,Cipla Ltd\n"
+        "505,No Price Tablet,Cipla Ltd,0.00,False,tablet,10.0,strip,1,"
+        "Paracetamol,500mg,analgesic,strip of 10 tablets,Cipla Ltd\n"
+    )
+
+    def _csv_path(self):
+        handle = tempfile.NamedTemporaryFile(
+            mode="w", suffix=".csv", delete=False, encoding="utf-8", newline=""
         )
+        self.addCleanup(os.unlink, handle.name)
+        handle.write(self.HEADER)
+        handle.write(self.ROWS)
+        handle.close()
+        return handle.name
 
-    def token_response(self):
-        return BytesIO(
-            json.dumps(
-                {"responseCode": 200, "responseBody": "public-guest-token"}
-            ).encode()
-        )
-
-    @patch("core.management.commands.import_janaushadhi_sample.urlopen")
-    def test_imports_indian_priced_products_and_skips_non_medicine_rows(self, urlopen):
-        urlopen.side_effect = [self.token_response(), self.api_response()]
+    def test_imports_real_priced_products(self):
         output = StringIO()
 
-        call_command("import_janaushadhi_sample", limit=4, stdout=output)
+        call_command(
+            "import_indian_pharma", file=self._csv_path(), stdout=output
+        )
 
-        products = Product.objects.filter(data_source="PMBJP Jan Aushadhi catalogue")
-        self.assertEqual(products.count(), 2)
-        tablet = products.get(source_id="901")
-        self.assertTrue(tablet.is_test_data)
-        self.assertTrue(tablet.display_name.startswith("[TEST DATA]"))
-        self.assertFalse(tablet.is_active)
+        products = Product.objects.filter(
+            data_source="Kaggle · Indian Pharmaceutical Products"
+        )
+        self.assertEqual(products.count(), 3)
+
+        tablet = products.get(source_id="501")
+        self.assertTrue(tablet.is_active)
         self.assertEqual(tablet.form, Product.Form.TABLET)
-        self.assertEqual(tablet.mrp, Decimal("25.50"))
+        self.assertEqual(tablet.display_name, "Augmentin 625 Duo Tablet 500mg")
+        self.assertFalse(tablet.name.startswith("AUGMENTIN"))
+        self.assertEqual(tablet.mrp, Decimal("223.42"))
         self.assertEqual(tablet.pieces_per_strip, 10)
-        self.assertEqual(tablet.package_description, "10's")
+        self.assertEqual(tablet.package_description, "strip of 10 tablets")
         self.assertEqual(
-            tablet.manufacturer.name,
-            "PMBJP catalogue (manufacturer not listed)",
+            tablet.manufacturer.name, "Glaxo SmithKline Pharmaceuticals Ltd"
         )
+        self.assertTrue(tablet.code.startswith("AUGMENTIN"))
         self.assertFalse(tablet.batches.exists())
-        self.assertIn("Government of India PMBJP", output.getvalue())
-        self.assertIn("3 unpriced or non-medicine record(s) skipped", output.getvalue())
 
-        self.client.force_login(
-            get_user_model().objects.create_user("catalog-test-user", password="test-pass")
-        )
-        response = self.client.get("/items/")
-        self.assertContains(response, "[TEST DATA] Paracetamol Tablets IP 500 mg")
-        self.assertContains(response, "PMBJP Jan Aushadhi catalogue")
-        self.assertContains(response, "25.50")
-        self.assertNotContains(response, "+ Stock")
-        details_response = self.client.get("/items/", {"details": tablet.pk})
-        self.assertContains(details_response, "Catalogue ID 901")
-        self.assertContains(details_response, "Catalogue pack size")
-        self.assertContains(details_response, "Manufacturer is not listed by the source.")
+        # The strength is already part of the brand name: do not repeat it.
+        allegra = products.get(source_id="502")
+        self.assertEqual(allegra.display_name, "Allegra 120mg Tablet")
 
-        syrup = products.get(source_id="902")
+        # Bottles and tubes are sold as one whole unit.
+        syrup = products.get(source_id="503")
         self.assertEqual(syrup.form, Product.Form.SYRUP)
-        self.assertEqual(syrup.mrp, Decimal("52.75"))
         self.assertEqual(syrup.pieces_per_strip, 1)
+        self.assertEqual(syrup.mrp, Decimal("118.00"))
 
-    @patch("core.management.commands.import_janaushadhi_sample.urlopen")
-    def test_import_is_idempotent_and_activation_is_explicit(self, urlopen):
-        urlopen.side_effect = [
-            self.token_response(),
-            self.api_response(),
-            self.token_response(),
-            self.api_response(),
-        ]
+        summary = output.getvalue()
+        self.assertIn("Kaggle dataset", summary)
+        self.assertIn("Imported 3 product(s)", summary)
+        self.assertIn(
+            "skipped: 1 discontinued, 1 unpriced or incomplete", summary
+        )
+        self.assertNotIn("test data", summary.casefold())
 
-        call_command("import_janaushadhi_sample", limit=1)
-        call_command("import_janaushadhi_sample", limit=1, activate=True)
+    def test_imported_items_appear_on_the_items_screen(self):
+        call_command("import_indian_pharma", file=self._csv_path())
+        self.client.force_login(
+            get_user_model().objects.create_user("catalog-user", password="x")
+        )
 
-        self.assertEqual(Product.objects.count(), 1)
-        self.assertTrue(Product.objects.get(source_id="901").is_active)
+        response = self.client.get("/items/")
 
-    @patch("core.management.commands.import_janaushadhi_sample.urlopen")
-    def test_dry_run_does_not_write_products(self, urlopen):
-        urlopen.side_effect = [self.token_response(), self.api_response()]
+        self.assertContains(response, "Augmentin 625 Duo Tablet 500mg")
+        self.assertContains(response, "Glaxo SmithKline Pharmaceuticals Ltd")
+        self.assertContains(response, "+ Stock")
+        self.assertNotContains(response, "[TEST DATA]")
 
-        call_command("import_janaushadhi_sample", limit=2, dry_run=True)
+        tablet = Product.objects.get(source_id="501")
+        details = self.client.get("/items/", {"details": tablet.pk})
+        self.assertContains(details, "Catalogue ID 501")
+        self.assertContains(details, "Catalogue pack size")
+        self.assertNotContains(details, "Test data only.")
+
+    def test_import_is_idempotent(self):
+        csv_path = self._csv_path()
+
+        call_command("import_indian_pharma", file=csv_path)
+        output = StringIO()
+        call_command("import_indian_pharma", file=csv_path, stdout=output)
+
+        self.assertEqual(Product.objects.count(), 3)
+        self.assertEqual(Manufacturer.objects.count(), 3)
+        self.assertIn("Imported 0 product(s)", output.getvalue())
+        self.assertIn("3 already present", output.getvalue())
+
+    def test_dry_run_writes_nothing(self):
+        output = StringIO()
+
+        call_command(
+            "import_indian_pharma", file=self._csv_path(), dry_run=True, stdout=output
+        )
 
         self.assertEqual(Product.objects.count(), 0)
+        self.assertEqual(Manufacturer.objects.count(), 0)
+        self.assertIn("Dry run: 3 product(s) would be imported", output.getvalue())
+        self.assertIn("nothing written", output.getvalue())
+
+    def test_discontinued_products_can_be_imported_inactive(self):
+        call_command(
+            "import_indian_pharma", file=self._csv_path(), include_discontinued=True
+        )
+
+        products = Product.objects.all()
+        self.assertEqual(products.count(), 4)
+        old = products.get(source_id="504")
+        self.assertFalse(old.is_active)
+        self.assertEqual(old.manufacturer.name, "Cipla Ltd")
+
+        inactive = [p for p in products if not p.is_active]
+        self.assertEqual([p.source_id for p in inactive], ["504"])

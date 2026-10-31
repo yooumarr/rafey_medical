@@ -132,12 +132,10 @@ class Product(TimeStampedModel):
 
     @property
     def display_name(self) -> str:
-        name = f"{self.name} {self.strength}".strip()
-        return f"[TEST DATA] {name}" if self.data_source else name
-
-    @property
-    def is_test_data(self) -> bool:
-        return bool(self.data_source)
+        name = self.name
+        if self.strength and self.strength.casefold() not in name.casefold():
+            name = f"{name} {self.strength}"
+        return name
 
     @property
     def pack_label(self) -> str:
