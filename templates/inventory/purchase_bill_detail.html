@@ -20,6 +20,31 @@
     <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_pdf' bill.pk %}">View bill file</a>
     {% if bill.status == "posted" %}<a class="btn btn--primary" href="{% url 'inventory:purchase_bill_labels' bill.pk %}">Print barcode stickers</a>{% endif %}
     <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_list' %}">Back to bills</a>
+    {% if bill.status == "draft" %}
+      <span x-data="{ cancelOpen: false }">
+        <button class="btn btn--danger" type="button" @click="cancelOpen = true">Cancel bill</button>
+        <div class="modal" x-show="cancelOpen" x-cloak @keydown.escape.window="cancelOpen = false">
+          <div class="modal__scrim" @click="cancelOpen = false"></div>
+          <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="bill-cancel-title">
+            <div class="modal__head">
+              <div>
+                <h2 class="modal__title" id="bill-cancel-title">Cancel this bill?</h2>
+                <p class="small muted">The draft and its file are removed. Nothing has been added to stock yet.</p>
+              </div>
+              <button class="modal__close" type="button" @click="cancelOpen = false" aria-label="Close">&times;</button>
+            </div>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="cancel_bill">
+              <div class="modal__actions inline-actions">
+                <button class="btn btn--danger" type="submit">Yes, cancel the bill</button>
+                <button class="btn btn--ghost" type="button" @click="cancelOpen = false">Keep working on it</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </span>
+    {% endif %}
   </div>
 </div>
 
