@@ -724,6 +724,41 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(syrup_line.quantity, 3)
         self.assertEqual(syrup.pieces_per_strip, 1)
 
+    def test_import_sets_form_and_pack_size_for_new_items(self):
+        csv_bytes = self.dpl_csv_bytes(
+            [
+                self.dpl_row(
+                    ProductDesc="LIPICURE GOLD 40", PPack="10C",
+                    Manufacturer="INTAS PHARMA", BatchNo="IN1", ExpDate="30/11/2027",
+                    Qty="1", Rate="147.66", MRP="193.80",
+                ),
+                self.dpl_row(
+                    Manufacturer="HIMALAYA WELLNESS(ZEAL DIV)",
+                    ProductDesc="GLUCRETA SM", PPack="1X10",
+                    BatchNo="EM1", ExpDate="30/04/2028", Qty="2",
+                    Rate="188.53", MRP="247.45",
+                ),
+            ]
+        )
+        self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": Distributor.objects.create(name="Form Supplier").pk,
+                "invoice_number": "FORM-1",
+                "pdf": SimpleUploadedFile(
+                    "form.csv", csv_bytes, content_type="text/csv"
+                ),
+            },
+        )
+
+        lipicure = Product.objects.get(name="LIPICURE GOLD 40")
+        self.assertEqual(lipicure.form, Product.Form.CAPSULE)  # from the "10C" pack
+        self.assertEqual(lipicure.package_description, "10C")
+
+        glucreta = Product.objects.get(name="GLUCRETA SM")
+        self.assertEqual(glucreta.form, Product.Form.TABLET)  # from "1X10"
+        self.assertEqual(glucreta.package_description, "1X10")
+
     def test_csv_bill_without_typed_invoice_number_is_rejected(self):
         response = self.client.post(
             "/stock/bills/new/",
@@ -757,6 +792,49 @@ class StockEntryModalTests(TestCase):
             mrp=Decimal("25.00"),
         )
         self.assertEqual(tablet.stock_label(25), "2 strips + 5 pcs")
+
+    def test_item_form_is_detected_from_the_product_name(self):
+        cases = {
+            "WYSOLONE 10MG DT TAB": Product.Form.TABLET,
+            "TOFE TABLETS 5 MG (10 S)": Product.Form.TABLET,
+            "ARISTOZYME SYRUP": Product.Form.SYRUP,
+            "LIV 52 SYP (SML)": Product.Form.SYRUP,
+            "EMOLENE CREAM": Product.Form.CREAM,
+            "RECOFAST PLUS DROPS": Product.Form.DROPS,
+            "SILODAL 4MG CAP (1 STRIP)": Product.Form.CAPSULE,
+            "BUDAMATE 400HFA TRANSHALER": Product.Form.INHALER,
+            "METROGYL INJECTION": Product.Form.INJECTION,
+            "ORS POWDER": Product.Form.POWDER,
+            "ASCORIL LS SUSPENSION": Product.Form.SUSPENSION,
+            "GLUCRETA SM (10/100/500)": Product.Form.OTHER,
+        }
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(Product.detect_form(name), expected)
+
+    def test_item_size_label_shows_the_packing_size(self):
+        tablet = Product(
+            pieces_per_strip=15, strips_per_pack=1, form=Product.Form.TABLET
+        )
+        self.assertEqual(tablet.size_label, "15 tablets")
+        capsule = Product(
+            pieces_per_strip=10, strips_per_pack=1, form=Product.Form.CAPSULE
+        )
+        self.assertEqual(capsule.size_label, "10 capsules")
+        strip_of_other = Product(
+            pieces_per_strip=10, strips_per_pack=1, form=Product.Form.OTHER
+        )
+        self.assertEqual(strip_of_other.size_label, "10 pieces")
+        syrup = Product(
+            pieces_per_strip=1, strips_per_pack=1, package_description="100Ml"
+        )
+        self.assertEqual(syrup.size_label, "100Ml")
+        syrup_without_size = Product(pieces_per_strip=1, strips_per_pack=1)
+        self.assertEqual(syrup_without_size.size_label, "1 unit")
+        box = Product(
+            pieces_per_strip=10, strips_per_pack=10, form=Product.Form.TABLET
+        )
+        self.assertEqual(box.size_label, "10 tablets")
 
     def test_posting_rejects_lines_whose_unit_does_not_match_the_item(self):
         distributor = Distributor.objects.create(name="Mismatch Supplier")

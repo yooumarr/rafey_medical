@@ -254,6 +254,18 @@ def remove_purchase_bill_line(
     line.delete()
 
 
+def detect_form_for(product_name: str, pieces_per_strip: int, pack_kind: str) -> str:
+    """Detect from the name; fall back to the pack letter (``10C`` → capsule)."""
+    detected = Product.detect_form(product_name)
+    if detected != Product.Form.OTHER:
+        return detected
+    if pieces_per_strip > 1:
+        return (
+            Product.Form.CAPSULE if pack_kind == "C" else Product.Form.TABLET
+        )
+    return Product.Form.OTHER
+
+
 def get_or_create_product_for_line(
     suggestion: SuggestedLine,
 ) -> tuple[Product, bool]:
@@ -272,10 +284,14 @@ def get_or_create_product_for_line(
     product = Product.objects.create(
         name=suggestion.product_name,
         manufacturer=manufacturer,
+        form=detect_form_for(
+            suggestion.product_name, suggestion.pieces_per_strip, suggestion.pack_kind
+        ),
         pieces_per_strip=suggestion.pieces_per_strip,
         strips_per_pack=suggestion.strips_per_pack,
         mrp=suggestion.mrp,
         is_active=True,
+        package_description=suggestion.package_description,
     )
     return product, True
 
