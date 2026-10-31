@@ -31,14 +31,14 @@
 
 {% if bill.extracted_text %}
   <details class="card purchase-bill-source">
-    <summary class="card__head card__title">Readable text extracted from the bill file</summary>
+    <summary class="card__head card__title">Readable rows / text extracted from the bill file</summary>
     <div class="card__body">
       <p class="small muted">Reference only; verify the item, batch, expiry, quantity, rate, and MRP against the PDF and delivered goods.</p>
       <textarea class="field-input purchase-bill-source__text" rows="12" readonly>{{ bill.extracted_text }}</textarea>
     </div>
   </details>
 {% else %}
-  <div class="alert alert--warning purchase-bill-note">No selectable text was found in the PDF. Enter the bill lines below after checking the paper or scanned bill.</div>
+  <div class="alert alert--warning purchase-bill-note">No readable text was found in the bill file. Enter the bill lines below after checking the paper, scanned bill, or file.</div>
 {% endif %}
 
 <div class="card stock-list-card">
@@ -94,7 +94,7 @@
       <div class="inline-actions">
         <button class="btn btn--primary" type="submit">Save bill file</button>
       </div>
-      <p class="small muted">PDF or photo of the bill. Readable text is extracted from PDFs automatically; photos are read during line entry.</p>
+      <p class="small muted">PDF, photo, CSV or Excel. Readable text and spreadsheet rows are extracted automatically; photos are read during line entry.</p>
     </form>
   </div>
 </div>

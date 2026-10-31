@@ -8,7 +8,7 @@
 <div class="page-head">
   <div>
     <h1 class="page-title">Add distributor bill</h1>
-    <p class="page-sub">Upload the bill file (PDF or photo), then check every bill line before it changes stock.</p>
+    <p class="page-sub">Upload the bill file (PDF, photo, CSV or Excel), then check every bill line before it changes stock.</p>
   </div>
   <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_list' %}">Back to bills</a>
 </div>
@@ -27,8 +27,9 @@
         {% include "partials/field.html" with field=form.notes span=True %}
       </div>
       <p class="small muted purchase-bill-note">
-        Invoice numbers are unique for each distributor. The app extracts readable text from PDF bills for reference,
-        but does not guess product or batch fields. Photos of bills can be uploaded the same way.
+        Invoice numbers are unique for each distributor. The app extracts readable text from PDFs,
+        CSVs and Excel bills for reference, but does not guess product or batch fields. Photos of
+        bills can be uploaded the same way.
       </p>
       <div class="inline-actions">
         <button class="btn btn--primary" type="submit">Upload bill for checking</button>

@@ -142,7 +142,7 @@ class PurchaseOrderLine(models.Model):
 
 def purchase_bill_upload_path(instance, filename):
     suffix = Path(filename).suffix.casefold()
-    if suffix not in {".pdf", ".jpg", ".jpeg", ".png"}:
+    if suffix not in {".pdf", ".jpg", ".jpeg", ".png", ".csv", ".xls", ".xlsx"}:
         suffix = ".pdf"
     return f"{uuid4().hex}{suffix}"
 
