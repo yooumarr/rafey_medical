@@ -92,8 +92,8 @@
           <th>Item</th>
           <th>Batch</th>
           <th class="num">Expiry</th>
+          <th class="num">MRP</th>
           <th class="num">Stock</th>
-          <th class="num">MRP / strip</th>
           <th>Distributor invoice</th>
           <th class="num">Received</th>
         </tr>
@@ -114,8 +114,8 @@
                 {{ batch.expiry_label }}
               </span>
             </td>
-            <td class="num"><strong>{{ batch.stock|stock:batch.product }}</strong></td>
             <td class="num">{{ batch.mrp|money }}</td>
+            <td class="num"><strong>{{ batch.stock|stock:batch.product }}</strong></td>
             <td class="small">
               {% if batch.distributor_id %}
                 <a href="{% url 'inventory:distributor_detail' batch.distributor_id %}">{{ batch.distributor.name }}</a>
