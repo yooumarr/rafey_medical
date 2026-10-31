@@ -638,6 +638,21 @@ a:hover {
   align-items: end;
 }
 
+.purchase-bill-file,
+.purchase-bill-add-item {
+  margin-top: 16px;
+}
+
+.purchase-bill-add-item {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 12px;
+}
+
+.purchase-bill-item-fields {
+  align-items: end;
+}
+
 .purchase-bill-confirm__check {
   display: flex;
   gap: 10px;

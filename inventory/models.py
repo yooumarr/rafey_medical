@@ -8,6 +8,7 @@ That is what makes recalls, expiry write-offs and audit trails possible.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 from django.conf import settings
@@ -140,7 +141,10 @@ class PurchaseOrderLine(models.Model):
 
 
 def purchase_bill_upload_path(instance, filename):
-    return f"{uuid4().hex}.pdf"
+    suffix = Path(filename).suffix.casefold()
+    if suffix not in {".pdf", ".jpg", ".jpeg", ".png"}:
+        suffix = ".pdf"
+    return f"{uuid4().hex}{suffix}"
 
 
 class PurchaseBill(models.Model):

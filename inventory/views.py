@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from catalog.forms import ProductForm
 from catalog.models import Product
 from catalog.views import product_list_context
 
 from .forms import (
     DistributorForm,
     PurchaseBillCreateForm,
+    PurchaseBillFileForm,
     PurchaseBillLineForm,
     PurchaseOrderForm,
     PurchaseOrderLineForm,
@@ -380,10 +385,55 @@ def purchase_bill_detail(request, pk: int):
     if editing_line_id and bill.status == PurchaseBill.Status.DRAFT:
         line = get_object_or_404(PurchaseBillLine, pk=editing_line_id, bill=bill)
         line_form = PurchaseBillLineForm(instance=line)
+    item_form = ProductForm(prefix="item")
+    file_form = PurchaseBillFileForm(instance=bill)
+    # A product just added from this page stays preselected for the next line.
+    selected_product_id = request.GET.get("product") or ""
+    if selected_product_id.isdigit() and bill.status == PurchaseBill.Status.DRAFT:
+        selected_product = Product.objects.filter(
+            pk=selected_product_id, is_active=True
+        ).first()
+        if selected_product is not None:
+            line_form.fields["product"].initial = selected_product.pk
+            line_form.fields["mrp"].initial = selected_product.mrp
 
     if request.method == "POST":
         action = request.POST.get("action")
-        if action in {"add_line", "save_line"}:
+        if action == "add_item":
+            if bill.status != PurchaseBill.Status.DRAFT:
+                messages.error(
+                    request, "Items can only be added while the bill is a draft."
+                )
+                return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+            item_form = ProductForm(request.POST, prefix="item")
+            if item_form.is_valid():
+                product = item_form.save()
+                messages.success(request, f"Item {product.display_name} added to Items.")
+                return redirect(
+                    f"{reverse('inventory:purchase_bill_detail', args=[bill.pk])}"
+                    f"?product={product.pk}"
+                )
+            line_form = PurchaseBillLineForm()
+        elif action == "attach_file":
+            if bill.status != PurchaseBill.Status.DRAFT:
+                messages.error(
+                    request, "The bill file can only be changed while the bill is a draft."
+                )
+                return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+            file_form = PurchaseBillFileForm(
+                request.POST, request.FILES, instance=bill
+            )
+            if file_form.is_valid():
+                bill = file_form.save(commit=False)
+                bill.extracted_text = file_form.extracted_text
+                bill.save()
+                if bill.pdf:
+                    messages.success(request, "Bill file saved.")
+                else:
+                    messages.success(request, "Bill file removed.")
+                return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+            line_form = PurchaseBillLineForm()
+        elif action in {"add_line", "save_line"}:
             line_id = request.POST.get("line_id")
             line = (
                 get_object_or_404(PurchaseBillLine, pk=line_id, bill=bill)
@@ -439,6 +489,8 @@ def purchase_bill_detail(request, pk: int):
         {
             "bill": bill,
             "line_form": line_form,
+            "item_form": item_form,
+            "file_form": file_form,
             "editing_line_id": int(editing_line_id) if editing_line_id and editing_line_id.isdigit() else None,
         },
     )
@@ -447,10 +499,16 @@ def purchase_bill_detail(request, pk: int):
 @login_required
 def purchase_bill_pdf(request, pk: int):
     bill = get_object_or_404(PurchaseBill, pk=pk)
+    suffix = Path(bill.pdf.name).suffix.casefold()
+    content_type = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+    }.get(suffix, "application/pdf")
     return FileResponse(
         bill.pdf.open("rb"),
-        content_type="application/pdf",
-        filename=f"{bill.bill_number}.pdf",
+        content_type=content_type,
+        filename=f"{bill.bill_number}{suffix}",
     )
 
 

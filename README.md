@@ -129,26 +129,13 @@ setting in the router.)
 Demo data is realistic but disposable: delete `db.sqlite3` and re-run `migrate`
 to start clean.
 
-### Import the Indian pharmaceutical products dataset
+### How items and stock grow
 
-The item master is seeded from the
-[Kaggle Indian pharmaceutical products dataset](https://www.kaggle.com/datasets/rishgeeky/indian-pharmaceutical-products)
-(≈254,000 marketed Indian products with listed MRP, pack size and manufacturer):
-
-```powershell
-# Offline copy (recommended). Put the CSV anywhere, e.g. data/:
-.\.venv\Scripts\python.exe manage.py import_indian_pharma --file data\indian_pharmaceutical_products_clean.csv
-
-# Or let kagglehub download it for you (needs one extra pip package):
-.\.venv\Scripts\python.exe -m pip install kagglehub
-.\.venv\Scripts\python.exe manage.py import_indian_pharma
-```
-
-Every product is imported as a real, active item with its catalogue ID and listed
-pack size; the manufacturer comes from the dataset itself. Discontinued products
-are skipped by default — add `--include-discontinued` to import them marked
-inactive. Re-running the command is safe: rows already present are skipped, never
-duplicated. `--dry-run` reports the counts without writing anything.
+The item master starts empty. When stock arrives from a distributor, you enter
+a purchase bill: look up each item, and for an item that is not yet in the list,
+add it first (name, company, form, pack, MRP) — then the bill's stock attaches
+to it as batches. Items are therefore created the moment you first receive them,
+never in bulk ahead of time.
 
 ## Tests
 

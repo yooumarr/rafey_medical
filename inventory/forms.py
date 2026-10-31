@@ -192,14 +192,23 @@ class PurchaseBillCreateForm(forms.ModelForm):
             "invoice_date": forms.DateInput(
                 attrs={"class": "field-input", "type": "date"}
             ),
-            "pdf": forms.ClearableFileInput(
-                attrs={"class": "field-input", "accept": "application/pdf,.pdf"}
-            ),
             "notes": forms.Textarea(attrs={"class": "field-input", "rows": 3}),
         }
 
     def __init__(self, *args, initial_order=None, **kwargs):
         super().__init__(*args, **kwargs)
+        pdf_field = self.fields["pdf"]
+        pdf_field.required = False
+        pdf_field.label = "Bill file (PDF or photo)"
+        pdf_field.help_text = (
+            "Optional now; you can attach or replace the file from the bill page."
+        )
+        pdf_field.widget = forms.ClearableFileInput(
+            attrs={
+                "class": "field-input",
+                "accept": "application/pdf,image/jpeg,image/png",
+            }
+        )
         self.extracted_text = ""
         if initial_order:
             self.initial["distributor"] = initial_order.distributor_id
@@ -215,6 +224,9 @@ class PurchaseBillCreateForm(forms.ModelForm):
 
     def clean_pdf(self):
         uploaded_file = self.cleaned_data["pdf"]
+        if not uploaded_file:
+            self.extracted_text = ""
+            return uploaded_file
         try:
             self.extracted_text = extract_purchase_bill_text(uploaded_file)
         except ValueError as exc:
@@ -237,6 +249,35 @@ class PurchaseBillCreateForm(forms.ModelForm):
                 "This distributor's invoice number has already been recorded.",
             )
         return data
+
+
+class PurchaseBillFileForm(forms.ModelForm):
+    """Attach or replace the scanned bill file (PDF or photo) on a draft bill."""
+
+    class Meta:
+        model = PurchaseBill
+        fields = ("pdf",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        pdf_field = self.fields["pdf"]
+        pdf_field.widget = forms.ClearableFileInput(
+            attrs={
+                "class": "field-input",
+                "accept": "application/pdf,image/jpeg,image/png",
+            }
+        )
+
+    def clean_pdf(self):
+        uploaded_file = self.cleaned_data["pdf"]
+        if not uploaded_file:
+            self.extracted_text = ""
+            return uploaded_file
+        try:
+            self.extracted_text = extract_purchase_bill_text(uploaded_file)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+        return uploaded_file
 
 
 class PurchaseBillLineForm(forms.ModelForm):

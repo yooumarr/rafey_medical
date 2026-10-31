@@ -559,5 +559,157 @@ class StockEntryModalTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Upload a valid PDF purchase bill.")
+        self.assertContains(
+            response, "Upload the bill as a PDF or photo (JPG/PNG)."
+        )
         self.assertEqual(PurchaseBill.objects.count(), 0)
+
+    def test_purchase_bill_photo_is_accepted_without_extracted_text(self):
+        response = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": Distributor.objects.create(
+                    name="Photo Bill Supplier"
+                ).pk,
+                "invoice_number": "PHOTO-1",
+                "pdf": SimpleUploadedFile(
+                    "bill-photo.jpg",
+                    b"\xff\xd8\xff\xe0" + b"\x00" * 40,
+                    content_type="image/jpeg",
+                ),
+            },
+        )
+
+        bill = PurchaseBill.objects.get(invoice_number="PHOTO-1")
+        self.assertRedirects(response, f"/stock/bills/{bill.pk}/")
+        self.assertEqual(bill.extracted_text, "")
+        self.assertTrue(bill.pdf.storage.exists(bill.pdf.name))
+        self.assertEqual(Path(bill.pdf.name).suffix, ".jpg")
+        file_response = self.client.get(f"/stock/bills/{bill.pk}/pdf/")
+        self.assertEqual(file_response["Content-Type"], "image/jpeg")
+        file_response.close()
+
+    def test_purchase_bill_can_be_saved_without_a_file(self):
+        response = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": Distributor.objects.create(name="No File Supplier").pk,
+                "invoice_number": "NOFILE-1",
+            },
+        )
+
+        bill = PurchaseBill.objects.get(invoice_number="NOFILE-1")
+        self.assertRedirects(response, f"/stock/bills/{bill.pk}/")
+        self.assertFalse(bill.pdf)
+
+    def test_draft_bill_accepts_a_later_file_and_posted_bill_does_not(self):
+        distributor = Distributor.objects.create(name="Late File Supplier")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor, invoice_number="LATE-1"
+        )
+        photo = SimpleUploadedFile(
+            "bill-photo.png",
+            b"\x89PNG\r\n\x1a\n" + b"\x00" * 40,
+            content_type="image/png",
+        )
+
+        attached = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {"action": "attach_file", "pdf": photo},
+        )
+        self.assertRedirects(attached, f"/stock/bills/{bill.pk}/")
+        bill.refresh_from_db()
+        self.assertTrue(bill.pdf.storage.exists(bill.pdf.name))
+        self.assertEqual(bill.extracted_text, "")
+        self.assertContains(self.client.get(f"/stock/bills/{bill.pk}/"), "View bill file")
+
+        bill.status = PurchaseBill.Status.POSTED
+        bill.save(update_fields=["status"])
+        rejected = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {
+                "action": "attach_file",
+                "pdf": SimpleUploadedFile(
+                    "second.jpg", b"\xff\xd8\xff" + b"\x00" * 10
+                ),
+            },
+        )
+        self.assertRedirects(rejected, f"/stock/bills/{bill.pk}/")
+        bill.refresh_from_db()
+        self.assertNotEqual(Path(bill.pdf.name).suffix, ".jpg")
+
+    def test_purchase_bill_can_add_a_new_item_inline(self):
+        distributor = Distributor.objects.create(name="New Item Supplier")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor, invoice_number="NEWITEM-1"
+        )
+
+        added = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {
+                "action": "add_item",
+                "item-name": "Cetzine 10 mg",
+                "item-company": "Dr Reddy's",
+                "item-form": Product.Form.TABLET,
+                "item-strength": "10 mg",
+                "item-pieces_per_strip": "10",
+                "item-strips_per_pack": "1",
+                "item-mrp": "22.40",
+                "item-reorder_level": "10",
+                "item-schedule": "",
+                "item-is_active": "on",
+            },
+        )
+
+        product = Product.objects.get(name="Cetzine 10 mg")
+        self.assertEqual(product.manufacturer.name, "Dr Reddy's")
+        self.assertEqual(product.mrp, Decimal("22.40"))
+        self.assertTrue(product.is_active)
+        self.assertRedirects(
+            added, f"/stock/bills/{bill.pk}/?product={product.pk}", fetch_redirect_response=False
+        )
+
+        page = self.client.get(
+            f"/stock/bills/{bill.pk}/", {"product": product.pk}
+        )
+        self.assertContains(page, f'<option value="{product.pk}" selected')
+        self.assertContains(page, "22.40")
+
+        line = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {
+                "action": "add_line",
+                "product": product.pk,
+                "batch_no": "B1",
+                "expiry": "08/2027",
+                "quantity": "1",
+                "unit": "strip",
+                "purchase_rate": "12.00",
+                "mrp": "22.40",
+            },
+            follow=True,
+        )
+        self.assertRedirects(line, f"/stock/bills/{bill.pk}/")
+        line_row = PurchaseBillLine.objects.get(bill=bill)
+        self.assertEqual(line_row.product, product)
+
+        bill.status = PurchaseBill.Status.POSTED
+        bill.save(update_fields=["status"])
+        blocked = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {
+                "action": "add_item",
+                "item-name": "Blocked Item",
+                "item-company": "X",
+                "item-form": Product.Form.TABLET,
+                "item-strength": "1 mg",
+                "item-pieces_per_strip": "10",
+                "item-strips_per_pack": "1",
+                "item-mrp": "5.00",
+                "item-reorder_level": "0",
+                "item-schedule": "",
+                "item-is_active": "on",
+            },
+        )
+        self.assertRedirects(blocked, f"/stock/bills/{bill.pk}/")
+        self.assertFalse(Product.objects.filter(name="Blocked Item").exists())

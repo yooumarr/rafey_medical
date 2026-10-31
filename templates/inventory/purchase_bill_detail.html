@@ -17,7 +17,7 @@
   </div>
   <div class="inline-actions order-header-actions">
     <span class="badge {% if bill.status == 'posted' %}badge--ok{% else %}badge--warn{% endif %}">{{ bill.get_status_display }}</span>
-    <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_pdf' bill.pk %}">View bill PDF</a>
+    <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_pdf' bill.pk %}">View bill file</a>
     {% if bill.status == "posted" %}<a class="btn btn--primary" href="{% url 'inventory:purchase_bill_labels' bill.pk %}">Print barcode stickers</a>{% endif %}
     <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_list' %}">Back to bills</a>
   </div>
@@ -31,7 +31,7 @@
 
 {% if bill.extracted_text %}
   <details class="card purchase-bill-source">
-    <summary class="card__head card__title">Readable text extracted from the uploaded PDF</summary>
+    <summary class="card__head card__title">Readable text extracted from the bill file</summary>
     <div class="card__body">
       <p class="small muted">Reference only; verify the item, batch, expiry, quantity, rate, and MRP against the PDF and delivered goods.</p>
       <textarea class="field-input purchase-bill-source__text" rows="12" readonly>{{ bill.extracted_text }}</textarea>
@@ -80,15 +80,33 @@
 </div>
 
 {% if bill.status == "draft" %}
-  <div class="card order-add-line">
-    <div class="card__head"><span class="card__title">{% if editing_line_id %}Edit bill line{% else %}Add checked bill line{% endif %}</span></div>
-    <div class="card__body">
-      <form method="post">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="{% if editing_line_id %}save_line{% else %}add_line{% endif %}">
-        {% if editing_line_id %}<input type="hidden" name="line_id" value="{{ editing_line_id }}">{% endif %}
-        {% if line_form.non_field_errors %}<div class="alert alert--error">{{ line_form.non_field_errors }}</div>{% endif %}
-        <p class="small muted">If a new product is not listed, <a href="{% url 'catalog:product_create' %}">add it to Items first</a>, then return here.</p>
+
+<div class="card purchase-bill-file">
+  <div class="card__head"><span class="card__title">{% if bill.pdf %}Replace the bill file{% else %}Attach the bill file{% endif %}</span></div>
+  <div class="card__body">
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="attach_file">
+      {% if file_form.non_field_errors %}<div class="alert alert--error">{{ file_form.non_field_errors }}</div>{% endif %}
+      <div class="form-grid purchase-bill-file-fields">
+        {% include "partials/field.html" with field=file_form.pdf span=True %}
+      </div>
+      <div class="inline-actions">
+        <button class="btn btn--primary" type="submit">Save bill file</button>
+      </div>
+      <p class="small muted">PDF or photo of the bill. Readable text is extracted from PDFs automatically; photos are read during line entry.</p>
+    </form>
+  </div>
+</div>
+
+<div class="card order-add-line">
+  <div class="card__head"><span class="card__title">{% if editing_line_id %}Edit bill line{% else %}Add checked bill line{% endif %}</span></div>
+  <div class="card__body">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{% if editing_line_id %}save_line{% else %}add_line{% endif %}">
+      {% if editing_line_id %}<input type="hidden" name="line_id" value="{{ editing_line_id }}">{% endif %}
+      {% if line_form.non_field_errors %}<div class="alert alert--error">{{ line_form.non_field_errors }}</div>{% endif %}
         <div class="form-grid purchase-bill-line-fields">
           {% include "partials/field.html" with field=line_form.product %}
           {% include "partials/field.html" with field=line_form.batch_no %}
@@ -104,6 +122,30 @@
           {% if editing_line_id %}<a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_detail' bill.pk %}">Cancel edit</a>{% endif %}
         </div>
       </form>
+
+      <div class="purchase-bill-add-item">
+        <p class="small muted">Item not in the list? Add it here — it is saved to Items once, then pick it in the bill line above.</p>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_item">
+          {% if item_form.non_field_errors %}<div class="alert alert--error">{{ item_form.non_field_errors }}</div>{% endif %}
+          <div class="form-grid purchase-bill-item-fields">
+            {% include "partials/field.html" with field=item_form.name %}
+            {% include "partials/field.html" with field=item_form.company %}
+            {% include "partials/field.html" with field=item_form.form %}
+            {% include "partials/field.html" with field=item_form.strength %}
+            {% include "partials/field.html" with field=item_form.pieces_per_strip %}
+            {% include "partials/field.html" with field=item_form.strips_per_pack %}
+            {% include "partials/field.html" with field=item_form.mrp %}
+            {% include "partials/field.html" with field=item_form.reorder_level %}
+            {% include "partials/field.html" with field=item_form.schedule %}
+            {% include "partials/field.html" with field=item_form.is_active %}
+          </div>
+          <div class="inline-actions">
+            <button class="btn btn--ghost" type="submit">Add item</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 
