@@ -343,6 +343,40 @@ def import_purchase_bill_lines(
 
 
 @transaction.atomic
+def append_stock_entry_to_bill(
+    *,
+    bill: PurchaseBill,
+    product: Product,
+    batch_no: str,
+    expiry_date: date,
+    quantity: int,
+    unit: str,
+    purchase_rate,
+    mrp,
+    user,
+) -> PurchaseBillLine:
+    """Quick stock entry: add the line to the given draft bill."""
+    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
+    if bill.status != PurchaseBill.Status.DRAFT:
+        raise PurchaseBillError("Only draft bills can take more lines.")
+    try:
+        product.pieces_for(unit, quantity)
+    except ValueError as exc:
+        raise PurchaseBillError("This item does not come in that unit.") from exc
+    return PurchaseBillLine.objects.create(
+        bill=bill,
+        product=product,
+        batch_no=" ".join(batch_no.split()),
+        expiry_date=expiry_date,
+        quantity=quantity,
+        unit=unit,
+        purchase_rate=purchase_rate,
+        mrp=mrp,
+        notes="Entered from the stock page",
+    )
+
+
+@transaction.atomic
 def post_purchase_bill(
     *, bill: PurchaseBill, user, confirmed: bool
 ) -> PurchaseBill:

@@ -86,7 +86,6 @@ class StockEntryModalTests(TestCase):
                 "unit": "unit",
                 "mrp": "25.00",
                 "purchase_rate": "",
-                "distributor": "",
             },
         )
 
@@ -109,7 +108,6 @@ class StockEntryModalTests(TestCase):
                 "unit": "unit",
                 "mrp": "25.00",
                 "purchase_rate": "",
-                "distributor": "",
             },
         )
 
@@ -221,33 +219,98 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(distributor.phone, "555-0102")
         self.assertEqual(distributor.address, "14 Market Road")
 
-    def test_stock_entry_selects_a_managed_distributor(self):
-        distributor = Distributor.objects.create(
-            name="Central Supply",
-            phone="555-0123",
-            address="Warehouse Lane",
-        )
-
+    def test_stock_entry_names_the_bill_invoice_field(self):
         response = self.client.get("/stock/entry/")
-        self.assertContains(response, f'<option value="{distributor.pk}">Central Supply</option>')
+        self.assertContains(response, 'name="bill_invoice"')
+        self.assertContains(response, "Bill invoice")
+    def test_stock_entry_attaches_the_line_to_the_bill_invoice(self):
+        distributor = Distributor.objects.create(name="Central Supply")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor, invoice_number="INV-DPL-1"
+        )
 
         response = self.client.post(
             "/stock/entry/",
             {
                 "product": self.product.pk,
+                "bill_invoice": "  inv-dpl-1  ",
                 "batch_no": "DIST-BATCH",
                 "expiry": "08/2027",
                 "quantity": "10",
                 "unit": "unit",
                 "mrp": "25.00",
-                "purchase_rate": "",
-                "distributor": distributor.pk,
+                "purchase_rate": "12.50",
             },
+            follow=True,
         )
 
         self.assertRedirects(response, "/stock/")
-        batch = Batch.objects.get(batch_no="DIST-BATCH")
-        self.assertEqual(batch.distributor, distributor)
+        self.assertContains(
+            response,
+            "Line added to bill INV-DPL-1 (PB-",
+        )
+        line = bill.lines.get()
+        self.assertEqual(line.product, self.product)
+        self.assertEqual(line.quantity, 10)
+        self.assertEqual(line.unit, "unit")
+        self.assertEqual(line.batch_no, "DIST-BATCH")
+        self.assertEqual(line.purchase_rate, Decimal("12.50"))
+        self.assertEqual(line.expiry_date, date(2027, 8, 1))
+        self.assertEqual(Batch.objects.count(), 0)  # stock waits for the bill post
+
+    def test_stock_entry_requires_a_recorded_invoice(self):
+        response = self.client.post(
+            "/stock/entry/?modal=1&source=stock",
+            {
+                "product": self.product.pk,
+                "bill_invoice": "UNKNOWN-1",
+                "batch_no": "B1",
+                "expiry": "08/2027",
+                "quantity": "10",
+                "unit": "unit",
+                "mrp": "25.00",
+                "purchase_rate": "",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["active_modal"], "stock")
+        self.assertIn(
+            "bill_invoice",
+            response.context["stock_form"].errors,
+        )
+        self.assertIn(
+            "No bill with this invoice number is recorded yet",
+            response.context["stock_form"].errors["bill_invoice"][0],
+        )
+        self.assertEqual(PurchaseBill.objects.count(), 0)
+        self.assertEqual(Batch.objects.count(), 0)
+        self.assertEqual(PurchaseBillLine.objects.count(), 0)
+
+    def test_stock_entry_rejects_an_already_posted_invoice(self):
+        distributor = Distributor.objects.create(name="Old Supply")
+        PurchaseBill.objects.create(
+            distributor=distributor,
+            invoice_number="POSTED-1",
+            status=PurchaseBill.Status.POSTED,
+        )
+        response = self.client.post(
+            "/stock/entry/?modal=1&source=stock",
+            {
+                "product": self.product.pk,
+                "bill_invoice": "posted-1",
+                "batch_no": "B1",
+                "expiry": "08/2027",
+                "quantity": "10",
+                "unit": "unit",
+                "mrp": "25.00",
+                "purchase_rate": "10",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "has already been added to stock",
+            response.context["stock_form"].errors["bill_invoice"][0],
+        )
 
     def test_distributor_list_shows_batch_usage_and_no_delete_route(self):
         distributor = Distributor.objects.create(name="Linked Supplier")
