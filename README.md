@@ -12,7 +12,7 @@ the "ledger, not balance" and "stock is a movement log" rules explain most of th
 Billing module (phase 1):
 
 * **Counter screen** — search by name/company/strength, barcode-scanner friendly (scanner types
-  into the search box), sells by **pack / strip / piece**, live totals, optional
+  into the search box), sells by **strip / piece / unit**, live totals, optional
   customer name and phone, per-line discount and price override.
 * **Stock deduction on completion** — completing a sale deducts stock FEFO
   (first-expiry-first-out), splitting a line across batches when needed. Printing is
@@ -133,7 +133,7 @@ to start clean.
 
 The item master starts empty. When stock arrives from a distributor, you enter
 a purchase bill: look up each item, and for an item that is not yet in the list,
-add it first (name, company, form, pack, MRP) — then the bill's stock attaches
+add it first (name, company, form, size, MRP) — then the bill's stock attaches
 to it as batches. Items are therefore created the moment you first receive them,
 never in bulk ahead of time.
 

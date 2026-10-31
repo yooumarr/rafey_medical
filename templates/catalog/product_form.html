@@ -20,35 +20,9 @@
   {% endif %}
 
   <div class="card">
-    <div class="card__head"><span class="card__title">Medicine</span></div>
+    <div class="card__head"><span class="card__title">Item</span></div>
     <div class="card__body">
-      <div class="form-grid">
-        <div class="field span-2">
-          <label for="{{ form.name.id_for_label }}">Name <span style="color:var(--danger);">*</span></label>
-          {{ form.name }}
-          {% for error in form.name.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
-        </div>
-        {% include "partials/field.html" with field=form.company %}
-        {% include "partials/field.html" with field=form.form %}
-        {% include "partials/field.html" with field=form.strength %}
-        {% include "partials/field.html" with field=form.schedule %}
-      </div>
-    </div>
-  </div>
-
-  <div class="card" style="margin-top:18px;">
-    <div class="card__head"><span class="card__title">Strip and pricing</span></div>
-    <div class="card__body">
-      <div class="form-grid form-grid--3">
-        {% include "partials/field.html" with field=form.pieces_per_strip %}
-        {% include "partials/field.html" with field=form.strips_per_pack %}
-        {% include "partials/field.html" with field=form.mrp %}
-        {% include "partials/field.html" with field=form.reorder_level %}
-      </div>
-      <div class="field" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
-        {{ form.is_active }}
-        <label for="{{ form.is_active.id_for_label }}" style="margin:0;">Active (show at the counter)</label>
-      </div>
+      {% include "catalog/partials/product_fields.html" with f=form %}
     </div>
   </div>
 

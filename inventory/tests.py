@@ -83,7 +83,7 @@ class StockEntryModalTests(TestCase):
                 "batch_no": "B1",
                 "expiry": "invalid",
                 "quantity": "10",
-                "unit": "pack",
+                "unit": "unit",
                 "mrp": "25.00",
                 "purchase_rate": "",
                 "distributor": "",
@@ -106,7 +106,7 @@ class StockEntryModalTests(TestCase):
                 "batch_no": "B1",
                 "expiry": "invalid",
                 "quantity": "10",
-                "unit": "pack",
+                "unit": "unit",
                 "mrp": "25.00",
                 "purchase_rate": "",
                 "distributor": "",
@@ -238,7 +238,7 @@ class StockEntryModalTests(TestCase):
                 "batch_no": "DIST-BATCH",
                 "expiry": "08/2027",
                 "quantity": "10",
-                "unit": "pack",
+                "unit": "unit",
                 "mrp": "25.00",
                 "purchase_rate": "",
                 "distributor": distributor.pk,
@@ -313,7 +313,7 @@ class StockEntryModalTests(TestCase):
                 "action": "add_line",
                 "product": self.product.pk,
                 "quantity": "10",
-                "unit": "pack",
+                "unit": "unit",
                 "unit_cost": "18.50",
             },
         )
@@ -368,7 +368,7 @@ class StockEntryModalTests(TestCase):
             order=order,
             product=self.product,
             quantity=2,
-            unit="pack",
+            unit="unit",
             unit_cost=Decimal("20.00"),
         )
         order.status = PurchaseOrder.Status.ORDERED
@@ -398,7 +398,7 @@ class StockEntryModalTests(TestCase):
             order=order,
             product=self.product,
             quantity=1,
-            unit="pack",
+            unit="unit",
             unit_cost=Decimal("10.00"),
         )
 
@@ -471,7 +471,7 @@ class StockEntryModalTests(TestCase):
                 "batch_no": "CHECKED-1",
                 "expiry": "08/2027",
                 "quantity": "12",
-                "unit": "pack",
+                "unit": "unit",
                 "purchase_rate": "18.50",
                 "mrp": "25.00",
                 "notes": "One pack held for distributor clarification",
@@ -725,7 +725,7 @@ class StockEntryModalTests(TestCase):
 
         syrup = Product.objects.get(name="LIV 52 SYP (SML)")
         syrup_line = syrup.purchase_bill_lines.get(bill=bill)
-        self.assertEqual(syrup_line.unit, "pack")
+        self.assertEqual(syrup_line.unit, "unit")
         self.assertEqual(syrup_line.quantity, 3)
         self.assertEqual(syrup.pieces_per_strip, 1)
 
@@ -758,11 +758,13 @@ class StockEntryModalTests(TestCase):
 
         lipicure = Product.objects.get(name="LIPICURE GOLD 40")
         self.assertEqual(lipicure.form, Product.Form.CAPSULE)  # from the "10C" pack
-        self.assertEqual(lipicure.package_description, "10C")
+        # Strips show a derived size; liquids keep the pack size text.
+        self.assertEqual(lipicure.size, "")
+        self.assertEqual(lipicure.size_label, "10 capsules")
 
         glucreta = Product.objects.get(name="GLUCRETA SM")
         self.assertEqual(glucreta.form, Product.Form.TABLET)  # from "1X10"
-        self.assertEqual(glucreta.package_description, "1X10")
+        self.assertEqual(glucreta.size_label, "10 tablets")
 
     def test_csv_bill_without_typed_invoice_number_is_rejected(self):
         response = self.client.post(
@@ -784,8 +786,7 @@ class StockEntryModalTests(TestCase):
             name="Ascoril LS Syrup",
             manufacturer=Manufacturer.objects.create(name="Glenmark"),
             pieces_per_strip=1,
-            strips_per_pack=1,
-            mrp=Decimal("118.00"),
+                        mrp=Decimal("118.00"),
         )
         self.assertEqual(syrup.unit_options()[0]["label"], "Unit")
         self.assertEqual(syrup.stock_label(6), "6 units")
@@ -793,8 +794,7 @@ class StockEntryModalTests(TestCase):
             name="Paracetamol",
             manufacturer=Manufacturer.objects.get_or_create(name="Cipla")[0],
             pieces_per_strip=10,
-            strips_per_pack=1,
-            mrp=Decimal("25.00"),
+                        mrp=Decimal("25.00"),
         )
         self.assertEqual(tablet.stock_label(25), "2 strips + 5 pcs")
 
@@ -819,25 +819,25 @@ class StockEntryModalTests(TestCase):
 
     def test_item_size_label_shows_the_packing_size(self):
         tablet = Product(
-            pieces_per_strip=15, strips_per_pack=1, form=Product.Form.TABLET
+            pieces_per_strip=15, form=Product.Form.TABLET
         )
         self.assertEqual(tablet.size_label, "15 tablets")
         capsule = Product(
-            pieces_per_strip=10, strips_per_pack=1, form=Product.Form.CAPSULE
+            pieces_per_strip=10, form=Product.Form.CAPSULE
         )
         self.assertEqual(capsule.size_label, "10 capsules")
         strip_of_other = Product(
-            pieces_per_strip=10, strips_per_pack=1, form=Product.Form.OTHER
+            pieces_per_strip=10, form=Product.Form.OTHER
         )
         self.assertEqual(strip_of_other.size_label, "10 pieces")
         syrup = Product(
-            pieces_per_strip=1, strips_per_pack=1, package_description="100Ml"
+            pieces_per_strip=1, size="100Ml"
         )
         self.assertEqual(syrup.size_label, "100Ml")
-        syrup_without_size = Product(pieces_per_strip=1, strips_per_pack=1)
+        syrup_without_size = Product(pieces_per_strip=1)
         self.assertEqual(syrup_without_size.size_label, "1 unit")
         box = Product(
-            pieces_per_strip=10, strips_per_pack=10, form=Product.Form.TABLET
+            pieces_per_strip=10, form=Product.Form.TABLET
         )
         self.assertEqual(box.size_label, "10 tablets")
 
@@ -891,8 +891,7 @@ class StockEntryModalTests(TestCase):
             name="Strip Medicine",
             manufacturer=Manufacturer.objects.get_or_create(name="Mismatch Pharma")[0],
             pieces_per_strip=10,
-            strips_per_pack=1,
-            mrp=Decimal("25.00"),
+                        mrp=Decimal("25.00"),
         )
         PurchaseBillLine.objects.create(
             bill=bill,
@@ -900,7 +899,7 @@ class StockEntryModalTests(TestCase):
             batch_no="B1",
             expiry_date=date(2028, 3, 1),
             quantity=2,
-            unit="pack",
+            unit="unit",
             purchase_rate=Decimal("10.00"),
             mrp=Decimal("25.00"),
         )
@@ -912,7 +911,7 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(Batch.objects.count(), 0)
         self.assertContains(
             posted,
-            "Strip Medicine: the unit Pack does not match how this item is packed",
+            "Strip Medicine: the unit Unit does not match how this item is packed",
         )
         bill.refresh_from_db()
         self.assertEqual(bill.status, PurchaseBill.Status.DRAFT)
@@ -1009,8 +1008,7 @@ class StockEntryModalTests(TestCase):
                 "item-form": Product.Form.TABLET,
                 "item-strength": "10 mg",
                 "item-pieces_per_strip": "10",
-                "item-strips_per_pack": "1",
-                "item-mrp": "22.40",
+                                "item-mrp": "22.40",
                 "item-reorder_level": "10",
                 "item-schedule": "",
                 "item-is_active": "on",
@@ -1062,8 +1060,7 @@ class StockEntryModalTests(TestCase):
                 "item-form": Product.Form.TABLET,
                 "item-strength": "1 mg",
                 "item-pieces_per_strip": "10",
-                "item-strips_per_pack": "1",
-                "item-mrp": "5.00",
+                                "item-mrp": "5.00",
                 "item-reorder_level": "0",
                 "item-schedule": "",
                 "item-is_active": "on",

@@ -33,16 +33,15 @@ class BillingTestCase(TestCase):
             manufacturer=self.manufacturer,
             form=Product.Form.CAPSULE,
             pieces_per_strip=10,
-            strips_per_pack=10,
             mrp=Decimal("100.00"),
         )
 
-    def receive(self, batch_no="B1", expiry=date(2027, 8, 1), packs=10):
+    def receive(self, batch_no="B1", expiry=date(2027, 8, 1), strips=100):
         return add_stock(
             product=self.product,
             batch_no=batch_no,
             expiry_date=expiry,
-            qty_pieces=self.product.pieces_per_pack * packs,
+            qty_pieces=self.product.pieces_per_strip * strips,
             mrp=self.product.mrp,
         )
 
@@ -122,7 +121,7 @@ class BillingTestCase(TestCase):
         self.assertEqual(Invoice.objects.count(), 0)
 
     def test_sale_deducts_stock_and_totals(self):
-        batch = self.receive(packs=10)  # 1000 pieces
+        batch = self.receive(strips=100)  # 1000 pieces
         invoice = self.sell(units=2, unit="strip")
 
         line = invoice.lines.get()
@@ -152,11 +151,9 @@ class BillingTestCase(TestCase):
             manufacturer=self.manufacturer,
             form=Product.Form.TABLET,
             pieces_per_strip=10,
-            strips_per_pack=10,
             mrp=Decimal("25.00"),
         )
         self.assertEqual(product.price_for_unit("strip"), Decimal("25.00"))
-        self.assertEqual(product.price_for_unit("pack"), Decimal("250.00"))
         self.assertEqual(product.price_for_unit("piece"), Decimal("2.50"))
 
         add_stock(
@@ -240,7 +237,7 @@ class BillingTestCase(TestCase):
         self.assertEqual(self.product.stock_label(0), "0 strips")
 
     def test_insufficient_stock_rolls_everything_back(self):
-        self.receive(packs=1)  # 100 pieces
+        self.receive(strips=10)  # 100 pieces
         with self.assertRaises(BillingError):
             self.sell(units=11, unit="strip")  # 110 pieces
         self.assertEqual(Invoice.objects.count(), 0)
@@ -256,7 +253,7 @@ class BillingTestCase(TestCase):
             qty_pieces=50,
             mrp=self.product.mrp,
         )
-        late = self.receive(batch_no="LATE", expiry=date(2027, 6, 1), packs=10)
+        late = self.receive(batch_no="LATE", expiry=date(2027, 6, 1), strips=100)
 
         invoice = self.sell(units=8, unit="strip")  # 80 pieces
 
@@ -277,7 +274,6 @@ class BillingTestCase(TestCase):
             manufacturer=self.manufacturer,
             form=Product.Form.POWDER,
             pieces_per_strip=1,
-            strips_per_pack=1,
             mrp=Decimal("22.00"),
         )
         add_stock(
@@ -290,7 +286,7 @@ class BillingTestCase(TestCase):
         invoice = create_invoice(
             items=[
                 {"product_id": self.product.pk, "sold_unit": "strip", "units_sold": 3},
-                {"product_id": other.pk, "sold_unit": "pack", "units_sold": 2},
+                {"product_id": other.pk, "sold_unit": "unit", "units_sold": 2},
             ],
             user=self.user,
             customer_name="Test Patient",
@@ -309,7 +305,7 @@ class BillingTestCase(TestCase):
             qty_pieces=50,
             mrp=self.product.mrp,
         )
-        self.receive(batch_no="LATE", expiry=date(2027, 6, 1), packs=10)
+        self.receive(batch_no="LATE", expiry=date(2027, 6, 1), strips=100)
         invoice = self.sell(units=8, unit="strip")  # spans both batches
         self.assertEqual(invoice.lines.count(), 2)
 

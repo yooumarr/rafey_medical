@@ -39,7 +39,6 @@ class LedgerTestCase(TestCase):
             manufacturer=self.manufacturer,
             form=Product.Form.CAPSULE,
             pieces_per_strip=10,
-            strips_per_pack=10,
             mrp=Decimal("100.00"),
         )
         add_stock(

@@ -155,18 +155,7 @@
           {% csrf_token %}
           <input type="hidden" name="action" value="add_item">
           {% if item_form.non_field_errors %}<div class="alert alert--error">{{ item_form.non_field_errors }}</div>{% endif %}
-          <div class="form-grid">
-            {% include "partials/field.html" with field=item_form.name %}
-            {% include "partials/field.html" with field=item_form.company %}
-            {% include "partials/field.html" with field=item_form.form %}
-            {% include "partials/field.html" with field=item_form.strength %}
-            {% include "partials/field.html" with field=item_form.pieces_per_strip %}
-            {% include "partials/field.html" with field=item_form.strips_per_pack %}
-            {% include "partials/field.html" with field=item_form.mrp %}
-            {% include "partials/field.html" with field=item_form.reorder_level %}
-            {% include "partials/field.html" with field=item_form.schedule %}
-            {% include "partials/field.html" with field=item_form.is_active %}
-          </div>
+          {% include "catalog/partials/product_fields.html" with f=item_form %}
           <div class="modal__actions inline-actions">
             <button class="btn btn--primary" type="submit">Add item</button>
             <button class="btn btn--ghost" type="button" @click="itemOpen = false; lineOpen = true">Back to line</button>

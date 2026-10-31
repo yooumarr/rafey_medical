@@ -99,21 +99,29 @@ class Product(TimeStampedModel):
         max_length=60, blank=True, help_text="e.g. 500 mg, 250 mg/5 ml"
     )
 
-    # Selling units. Stock is always counted in pieces.
+    # Selling units. Stock is always counted in pieces. There are no packs:
+    # strip medicines sell per strip or loose piece; bottles, tubes and
+    # syrups sell as one whole unit.
     pieces_per_strip = models.PositiveIntegerField(
         default=1, help_text="Tablets per strip. Use 1 for indivisible items."
     )
-    strips_per_pack = models.PositiveIntegerField(
-        default=1, help_text="Strips per full pack/box."
+    size = models.CharField(
+        "Size",
+        max_length=120,
+        blank=True,
+        help_text=(
+            "Pack size as printed, e.g. 100Ml, 100Gm, 120 Mdi. Left blank for "
+            "strips — the size column shows the piece count instead."
+        ),
     )
 
     mrp = models.DecimalField(
-        "MRP per strip",
+        "MRP",
         max_digits=12,
         decimal_places=2,
         default=0,
         help_text=(
-            "Price printed on one strip. For a bottle, tube or syrup this is "
+            "Price printed on the strip. For a bottle, tube or syrup this is "
             "the price of one unit."
         ),
     )
@@ -124,31 +132,17 @@ class Product(TimeStampedModel):
         max_length=2, choices=Schedule.choices, blank=True, default=""
     )
     is_active = models.BooleanField(default=True)
-    data_source = models.CharField(max_length=80, blank=True, editable=False)
-    source_id = models.CharField(max_length=100, blank=True, editable=False)
-    package_description = models.CharField(max_length=120, blank=True, editable=False)
 
     objects = ProductQuerySet.as_manager()
 
     class Meta:
         ordering = ["name", "strength"]
         indexes = [models.Index(fields=["name"])]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["data_source", "source_id"],
-                condition=~Q(source_id=""),
-                name="unique_product_source_identifier",
-            )
-        ]
 
     def __str__(self) -> str:
         return self.display_name
 
     # -- units -------------------------------------------------------------
-    @property
-    def pieces_per_pack(self) -> int:
-        return max(1, self.pieces_per_strip) * max(1, self.strips_per_pack)
-
     @property
     def display_name(self) -> str:
         name = self.name
@@ -157,19 +151,9 @@ class Product(TimeStampedModel):
         return name
 
     @property
-    def pack_label(self) -> str:
-        if self.strips_per_pack <= 1 and self.pieces_per_strip <= 1:
-            return "Unit"
-        if self.strips_per_pack <= 1:
-            return f"Pack ({self.pieces_per_strip})"
-        return f"Pack ({self.strips_per_pack}×{self.pieces_per_strip})"
-
-    @property
     def strip_label(self) -> str:
         if self.pieces_per_strip > 1:
             return f"Strip ({self.pieces_per_strip})"
-        if self.strips_per_pack > 1:
-            return "Strip"
         return "Unit"
 
     @property
@@ -181,22 +165,21 @@ class Product(TimeStampedModel):
                 self.Form.CAPSULE: "capsules",
             }.get(self.form, "pieces")
             return f"{self.pieces_per_strip} {word}"
-        if self.package_description:
-            return self.package_description
-        if self.strips_per_pack > 1:
-            return f"pack of {self.pieces_per_pack}"
+        if self.size:
+            return self.size
         return "1 unit"
 
     def price_for_unit(self, unit: str) -> Decimal:
         """Selling price for one ``unit``, derived from the strip MRP.
 
-        The strip is the reference price: a full pack costs one strip price per
-        strip, and a loose piece costs ``1 / pieces_per_strip`` of a strip.
+        The strip is the reference price for strip medicines; a loose piece
+        costs ``1 / pieces_per_strip`` of a strip. Whole-unit items price at
+        the listed MRP.
         """
         if unit == "strip":
             value = self.mrp
-        elif unit == "pack":
-            value = self.mrp * Decimal(max(1, self.strips_per_pack))
+        elif unit == "unit":
+            value = self.mrp
         elif unit == "piece":
             value = self.mrp / Decimal(max(1, self.pieces_per_strip))
         else:
@@ -207,16 +190,16 @@ class Product(TimeStampedModel):
         """Sellable units for this product, with per-unit price and piece count.
 
         Strips come first because that is how the shop quotes medicines; the
-        pack and the loose piece are derived from the strip price.
+        loose piece is derived from the strip price.
         """
-        if self.pieces_per_strip <= 1 and self.strips_per_pack <= 1:
+        if self.pieces_per_strip <= 1:
             # Bottles, tubes, syrups: one unit, sold whole.
             return [
                 {
-                    "value": "pack",
+                    "value": "unit",
                     "label": "Unit",
                     "pieces": 1,
-                    "price": str(self.price_for_unit("pack")),
+                    "price": str(self.price_for_unit("unit")),
                 }
             ]
 
@@ -228,24 +211,14 @@ class Product(TimeStampedModel):
                 "price": str(self.price_for_unit("strip")),
             }
         ]
-        if self.strips_per_pack > 1:
-            options.append(
-                {
-                    "value": "pack",
-                    "label": self.pack_label,
-                    "pieces": self.pieces_per_pack,
-                    "price": str(self.price_for_unit("pack")),
-                }
-            )
-        if self.pieces_per_strip > 1:
-            options.append(
-                {
-                    "value": "piece",
-                    "label": "Piece",
-                    "pieces": 1,
-                    "price": str(self.price_for_unit("piece")),
-                }
-            )
+        options.append(
+            {
+                "value": "piece",
+                "label": "Piece",
+                "pieces": 1,
+                "price": str(self.price_for_unit("piece")),
+            }
+        )
         return options
 
     def stock_label(self, pieces) -> str:
@@ -254,11 +227,9 @@ class Product(TimeStampedModel):
             total = int(pieces or 0)
         except (TypeError, ValueError):
             total = 0
-        if self.pieces_per_strip <= 1 and self.strips_per_pack <= 1:
+        if self.pieces_per_strip <= 1:
             # Bottles, syrups, tubes: counted in whole units.
             return f"{total:,} unit" + ("" if total == 1 else "s")
-        if self.pieces_per_strip <= 1:
-            return f"{total:,} pcs"
         strips, loose = divmod(abs(total), self.pieces_per_strip)
         parts = []
         if strips:
@@ -269,6 +240,9 @@ class Product(TimeStampedModel):
         return f"-{text}" if total < 0 else text
 
     def pieces_for(self, unit: str, units: int) -> int:
+        # Historic rows may still say "pack"; whole-unit items sold one unit.
+        if unit == "pack" and self.pieces_per_strip <= 1:
+            unit = "unit"
         for option in self.unit_options():
             if option["value"] == unit:
                 return option["pieces"] * units

@@ -181,7 +181,6 @@ class ProductModalTests(TestCase):
                 "form": Product.Form.TABLET,
                 "strength": "500 mg",
                 "pieces_per_strip": "10",
-                "strips_per_pack": "10",
                 "mrp": "25.00",
                 "reorder_level": "0",
                 "schedule": "",

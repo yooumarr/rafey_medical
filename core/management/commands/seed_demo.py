@@ -18,16 +18,16 @@ from core.models import ShopSettings
 from inventory.services import add_stock
 
 PRODUCTS = [
-    # name, strength, form, company, pps, spp, mrp, schedule, reorder
-    ("Amoxicillin", "500 mg", "capsule", "Cipla", 10, 10, "120.00", "H", 100),
-    ("Paracetamol", "500 mg", "tablet", "Micro Labs", 15, 10, "30.00", "", 150),
-    ("Azithromycin", "500 mg", "tablet", "Alkem", 3, 10, "105.00", "H", 60),
-    ("Cetirizine", "10 mg", "tablet", "Dr. Reddy's", 10, 10, "25.00", "", 100),
-    ("Pantoprazole", "40 mg", "tablet", "Sun Pharma", 15, 10, "95.00", "H", 90),
-    ("Metformin", "500 mg", "tablet", "USV", 15, 10, "42.00", "H", 100),
-    ("Cough Syrup", "100 ml", "syrup", "Mankind", 1, 1, "110.00", "", 12),
-    ("ORS Powder", "21.8 g", "powder", "FDC", 1, 1, "22.00", "", 20),
-    ("Diclofenac Gel", "30 g", "cream", "Novartis", 1, 1, "145.00", "", 10),
+    # name, strength, form, company, pps, size, mrp, schedule, reorder
+    ("Amoxicillin", "500 mg", "capsule", "Cipla", 10, "", "120.00", "H", 100),
+    ("Paracetamol", "500 mg", "tablet", "Micro Labs", 15, "", "30.00", "", 150),
+    ("Azithromycin", "500 mg", "tablet", "Alkem", 3, "", "105.00", "H", 60),
+    ("Cetirizine", "10 mg", "tablet", "Dr. Reddy's", 10, "", "25.00", "", 100),
+    ("Pantoprazole", "40 mg", "tablet", "Sun Pharma", 15, "", "95.00", "H", 90),
+    ("Metformin", "500 mg", "tablet", "USV", 15, "", "42.00", "H", 100),
+    ("Cough Syrup", "100 ml", "syrup", "Mankind", 1, "100Ml", "110.00", "", 12),
+    ("ORS Powder", "21.8 g", "powder", "FDC", 1, "21.8Gm", "22.00", "", 20),
+    ("Diclofenac Gel", "30 g", "cream", "Novartis", 1, "30Gm", "145.00", "", 10),
 ]
 
 BATCHES = [
@@ -57,7 +57,7 @@ class Command(BaseCommand):
             self.stdout.write("Shop details updated - edit them in Admin > Shop settings.")
 
         created_products = 0
-        for name, strength, form, company, pps, spp, mrp, schedule, reorder in PRODUCTS:
+        for name, strength, form, company, pps, size, mrp, schedule, reorder in PRODUCTS:
             manufacturer, _ = Manufacturer.objects.get_or_create(name=company)
             _, created = Product.objects.get_or_create(
                 name=name,
@@ -66,7 +66,7 @@ class Command(BaseCommand):
                 defaults={
                     "form": form,
                     "pieces_per_strip": pps,
-                    "strips_per_pack": spp,
+                    "size": size,
                     "mrp": Decimal(mrp),
                     "schedule": schedule,
                     "reorder_level": reorder,
@@ -75,7 +75,7 @@ class Command(BaseCommand):
             created_products += int(created)
 
         created_batches = 0
-        for name, strength, batch_no, expiry, packs, distributor in BATCHES:
+        for name, strength, batch_no, expiry, strips, distributor in BATCHES:
             product = Product.objects.get(name=name, strength=strength)
             year, month = expiry
             exists = product.batches.filter(
@@ -87,7 +87,7 @@ class Command(BaseCommand):
                 product=product,
                 batch_no=batch_no,
                 expiry_date=date(year, month, 1),
-                qty_pieces=product.pieces_per_pack * packs,
+                qty_pieces=product.pieces_per_strip * strips,
                 mrp=product.mrp,
                 purchase_rate=(product.mrp * Decimal("0.78")).quantize(Decimal("0.01")),
                 distributor=distributor,

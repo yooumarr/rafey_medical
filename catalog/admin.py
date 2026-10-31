@@ -15,17 +15,14 @@ class ProductAdmin(admin.ModelAdmin):
         "display_name",
         "manufacturer",
         "form",
-        "pieces_per_pack",
+        "size",
+        "pieces_per_strip",
         "mrp",
         "is_active",
-        "data_source",
     )
-    list_filter = ("form", "is_active", "schedule", "manufacturer", "data_source")
+    list_filter = ("form", "is_active", "schedule", "manufacturer")
     search_fields = ("name", "strength", "manufacturer__name")
     readonly_fields = (
-        "data_source",
-        "source_id",
-        "package_description",
         "created_at",
         "updated_at",
     )

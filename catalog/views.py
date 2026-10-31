@@ -7,6 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from inventory.models import Batch
@@ -54,13 +55,29 @@ def product_list_context(query: str, details_product_id: str = "") -> dict:
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
 def product_list(request):
     query = request.GET.get("q", "").strip()
     details_product_id = request.GET.get("details", "").strip()
+    context = product_list_context(query, details_product_id)
+    if request.GET.get("modal") == "add":
+        context["active_modal"] = "add"
+        context["add_form"] = ProductForm()
+    elif request.method == "POST" and request.POST.get("action") == "add_item":
+        add_form = ProductForm(request.POST)
+        if add_form.is_valid():
+            product = add_form.save()
+            messages.success(request, f"Item “{product.display_name}” saved.")
+            return redirect(
+                f"{reverse('catalog:product_list')}"
+                + (f"?details={product.pk}" if request.POST.get("stay") else "")
+            )
+        context["active_modal"] = "add"
+        context["add_form"] = add_form
     return render(
         request,
         "catalog/product_list.html",
-        product_list_context(query, details_product_id),
+        context,
     )
 
 
