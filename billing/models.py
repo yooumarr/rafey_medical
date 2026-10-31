@@ -131,6 +131,7 @@ class Invoice(TimeStampedModel):
 class InvoiceLine(models.Model):
     class Unit(models.TextChoices):
         PACK = "pack", "Pack"
+        UNIT = "unit", "Unit"
         STRIP = "strip", "Strip"
         PIECE = "piece", "Piece"
 

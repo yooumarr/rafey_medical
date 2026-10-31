@@ -292,6 +292,9 @@ def get_or_create_product_for_line(
     manufacturer, _ = Manufacturer.objects.get_or_create(
         name=suggestion.manufacturer_name or "Unknown company"
     )
+    # Strip products show their piece count as the size; liquids keep the
+    # pack size text (100Ml, 100Gm, 120 Mdi) from the distributor file.
+    size = "" if suggestion.pieces_per_strip > 1 else suggestion.size.strip()
     product = Product.objects.create(
         name=suggestion.product_name,
         manufacturer=manufacturer,
@@ -299,10 +302,9 @@ def get_or_create_product_for_line(
             suggestion.product_name, suggestion.pieces_per_strip, suggestion.pack_kind
         ),
         pieces_per_strip=suggestion.pieces_per_strip,
-        strips_per_pack=suggestion.strips_per_pack,
         mrp=suggestion.mrp,
         is_active=True,
-        package_description=suggestion.package_description,
+        size=" ".join(size.split())[:120],
     )
     return product, True
 
@@ -325,7 +327,7 @@ def import_purchase_bill_lines(
         if was_created:
             result.items_created += 1
         # The shop orders medicines in strips; bottles/tubes/creams as one unit.
-        unit = "strip" if product.pieces_per_strip > 1 else "pack"
+        unit = "strip" if product.pieces_per_strip > 1 else "unit"
         PurchaseBillLine.objects.create(
             bill=bill,
             product=product,
@@ -364,16 +366,20 @@ def post_purchase_bill(
                 f"{line.product.display_name}: the unit {unit_label} does not match how "
                 "this item is packed. Edit the line and pick the item's strip or unit."
             ) from exc
-        purchase_rate_per_pack = line.purchase_rate * Decimal(
-            line.product.pieces_per_pack
-        ) / Decimal(pieces_per_unit)
+        # Batch purchase rate is stored per strip (per unit for whole items).
+        if line.product.pieces_per_strip > 1:
+            purchase_rate_stored = line.purchase_rate * Decimal(
+                line.product.pieces_per_strip
+            ) / Decimal(pieces_per_unit)
+        else:
+            purchase_rate_stored = line.purchase_rate
         batch = add_stock(
             product=line.product,
             batch_no=line.batch_no,
             expiry_date=line.expiry_date,
             qty_pieces=line.quantity_pieces,
             mrp=line.mrp,
-            purchase_rate=purchase_rate_per_pack,
+            purchase_rate=purchase_rate_stored,
             distributor=bill.distributor,
             distributor_invoice=bill.invoice_number,
             user=user,

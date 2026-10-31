@@ -31,7 +31,6 @@ class SuggestedLine:
     product_name: str
     manufacturer_name: str
     pieces_per_strip: int
-    strips_per_pack: int
     mrp: Decimal
     rate: Decimal
     batch_no: str
@@ -39,7 +38,7 @@ class SuggestedLine:
     quantity: int
     free_quantity: int
     note: str
-    package_description: str = ""
+    size: str = ""
     pack_kind: str = ""
     matched_existing_item: bool = False
 
@@ -217,24 +216,24 @@ def _norm_header(cell) -> str:
 # -- field helpers -------------------------------------------------------------
 
 
-def parse_pack_spec(spec: str) -> tuple[int, int, str]:
-    """``15S`` → (15, 1, "S"); ``1X10`` → (10, 1, ""); ``15Ml`` → (1, 1, "")."""
+def parse_pack_spec(spec: str) -> tuple[int, str]:
+    """``15S`` → (15, "S"); ``1X10`` → (10, ""); ``100Ml`` → (1, "")."""
     spec = " ".join(spec.split())
     upper = spec.upper()
     box = STRIPPED_BOX_SPEC.match(upper)
     if box:
-        strips, pieces = int(box.group(1)), int(box.group(2))
+        _strips, pieces = int(box.group(1)), int(box.group(2))
         if 1 <= pieces <= 1000:
-            return pieces, strips, ""
-        return 1, max(1, strips), ""
+            return pieces, ""
+        return 1, ""
     letter = ""
     strip = STRIP_SPEC.match(upper)
     if strip:
         pieces = int(strip.group(1))
         if 1 <= pieces <= 1000:
-            letter = upper[spec.rfind(str(pieces)) + len(str(pieces)):][:1] or ""
-            return pieces, 1, letter
-    return 1, 1, ""
+            letter = upper[-1] if upper[-1] in "SC" else ""
+            return pieces, letter
+    return 1, ""
 
 
 def parse_expiry_day(text: str) -> date | None:
@@ -298,7 +297,7 @@ def suggest_lines(rows: list[dict[str, str]]) -> SuggestionResult | None:
         quantity = _int(get(row, "qty"))
         free_quantity = _int(get(row, "free")) or 0
         pack_spec = " ".join(get(row, "pack").split())
-        pieces_per_strip, strips_per_pack, pack_kind = parse_pack_spec(pack_spec)
+        pieces_per_strip, pack_kind = parse_pack_spec(pack_spec)
 
         if (
             not name
@@ -329,7 +328,6 @@ def suggest_lines(rows: list[dict[str, str]]) -> SuggestionResult | None:
                 product_name=" ".join(name.split())[:160],
                 manufacturer_name=" ".join(get(row, "manufacturer").split())[:120],
                 pieces_per_strip=pieces_per_strip,
-                strips_per_pack=strips_per_pack,
                 mrp=mrp,
                 rate=rate,
                 batch_no=batch_no,
@@ -337,7 +335,7 @@ def suggest_lines(rows: list[dict[str, str]]) -> SuggestionResult | None:
                 quantity=quantity + free_quantity,
                 free_quantity=free_quantity,
                 note="Imported from file" + (" — " + "; ".join(notes) if notes else ""),
-                package_description=pack_spec[:120],
+                size="" if pieces_per_strip > 1 else pack_spec[:120],
                 pack_kind=pack_kind,
             )
         )

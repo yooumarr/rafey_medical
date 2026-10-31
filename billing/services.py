@@ -97,7 +97,7 @@ def _serialize_batch(batch: Batch) -> dict:
         }
     )
     prices = {
-        "pack": batch.mrp * Decimal(product.strips_per_pack),
+        "unit": batch.mrp,
         "strip": batch.mrp,
         "piece": batch.mrp / Decimal(max(1, product.pieces_per_strip)),
     }
@@ -267,7 +267,7 @@ def create_invoice(
 
     for raw in items:
         product = _get_product(raw.get("product_id"))
-        contained_unit = (raw.get("sold_unit") or "pack").strip()
+        contained_unit = (raw.get("sold_unit") or "").strip()
         units = _positive_int(raw.get("units_sold"), "Quantity")
         pieces_per_unit = _pieces_per_unit(product, contained_unit)
         qty_pieces = pieces_per_unit * units
@@ -408,6 +408,11 @@ def _positive_int(value, label: str) -> int:
 
 
 def _pieces_per_unit(product: Product, unit: str) -> int:
+    if not unit:
+        raise BillingError("Choose a unit for the item.", field="sold_unit")
+    # Historic payloads may still say "pack"; whole-unit items sold one unit.
+    if unit == "pack" and product.pieces_per_strip <= 1:
+        unit = "unit"
     for option in product.unit_options():
         if option["value"] == unit:
             return option["pieces"]

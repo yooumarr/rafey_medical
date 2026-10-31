@@ -25,7 +25,7 @@
         <path d="m20 20-4-4"></path>
       </svg>
     </button>
-    <a class="btn btn--primary btn--sm" href="{% url 'catalog:product_create' %}">
+    <a class="btn btn--primary btn--sm" href="{% url 'catalog:product_list' %}?modal=add">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       Add item
     </a>
@@ -107,16 +107,12 @@
 
       <dl class="catalog-product-details">
         <div><dt>Strength</dt><dd>{{ details_product.strength|default:"—" }}</dd></div>
-        <div><dt>Strip size</dt><dd>{{ details_product.pieces_per_strip }} pieces</dd></div>
-        <div><dt>Pack size</dt><dd>{{ details_product.strips_per_pack }} strips</dd></div>
-        <div><dt>{% if details_product.data_source %}Catalogue MRP / unit{% else %}Default MRP / strip{% endif %}</dt><dd>{{ details_product.mrp|money }}</dd></div>
-        {% if details_product.package_description %}<div><dt>Catalogue pack size</dt><dd>{{ details_product.package_description }}</dd></div>{% endif %}
+        <div><dt>Form</dt><dd>{{ details_product.get_form_display }}</dd></div>
+        <div><dt>Size</dt><dd>{{ details_product.size_label }}</dd></div>
+        <div><dt>MRP</dt><dd>{{ details_product.mrp|money }}</dd></div>
         <div><dt>Reorder level</dt><dd>{{ details_product.reorder_level }} pieces</dd></div>
         <div><dt>Schedule</dt><dd>{{ details_product.get_schedule_display|default:"Not scheduled" }}</dd></div>
         <div><dt>Status</dt><dd>{% if details_product.is_active %}Active{% else %}Inactive{% endif %}</dd></div>
-        {% if details_product.data_source %}
-          <div><dt>Source</dt><dd>{{ details_product.data_source }} · Catalogue ID {{ details_product.source_id }}</dd></div>
-        {% endif %}
       </dl>
 
       <h3 class="catalog-batches-title">Stock batches</h3>
@@ -174,29 +170,36 @@
         <input type="hidden" name="modal" value="1">
         <input type="hidden" name="q" value="{{ query }}">
         {% if edit_form.non_field_errors %}<div class="alert alert--error">{{ edit_form.non_field_errors }}</div>{% endif %}
-        <div class="form-grid">
-          <div class="field span-2">
-            <label for="{{ edit_form.name.id_for_label }}">Name <span style="color:var(--danger);">*</span></label>
-            {{ edit_form.name }}
-            {% for error in edit_form.name.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
-          </div>
-          {% include "partials/field.html" with field=edit_form.company %}
-          {% include "partials/field.html" with field=edit_form.form %}
-          {% include "partials/field.html" with field=edit_form.strength %}
-          {% include "partials/field.html" with field=edit_form.schedule %}
-          {% include "partials/field.html" with field=edit_form.pieces_per_strip %}
-          {% include "partials/field.html" with field=edit_form.strips_per_pack %}
-          {% include "partials/field.html" with field=edit_form.mrp %}
-          {% include "partials/field.html" with field=edit_form.reorder_level %}
-          <div class="field" style="flex-direction:row;align-items:center;gap:10px;">
-            {{ edit_form.is_active }}
-            <label for="{{ edit_form.is_active.id_for_label }}" style="margin:0;">Active (show at the counter)</label>
-            {% for error in edit_form.is_active.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
-          </div>
-        </div>
+        {% include "catalog/partials/product_fields.html" with f=edit_form %}
         <div class="modal__actions">
           <a class="btn btn--ghost" href="{% url 'catalog:product_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}">Cancel</a>
           <button class="btn btn--primary" type="submit">Save item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+{% if add_form %}
+  <div class="modal" x-show="activeModal === 'add'" x-cloak @keydown.escape.window="activeModal = ''">
+    <div class="modal__scrim" @click="activeModal = ''" aria-label="Close add item dialog"></div>
+    <div class="modal__panel modal__panel--wide modal__panel--edit" role="dialog" aria-modal="true" aria-labelledby="product-add-title">
+      <div class="modal__head">
+        <div>
+          <h2 class="modal__title" id="product-add-title">Add item</h2>
+          <p class="small muted">Pick the form first — Strip forms ask pieces per strip; syrups, creams and powders ask the pack size.</p>
+        </div>
+        <button class="modal__close" type="button" @click="activeModal = ''" aria-label="Close">&times;</button>
+      </div>
+
+      <form method="post" action="{% url 'catalog:product_list' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_item">
+        {% if add_form.non_field_errors %}<div class="alert alert--error">{{ add_form.non_field_errors }}</div>{% endif %}
+        {% include "catalog/partials/product_fields.html" with f=add_form %}
+        <div class="modal__actions">
+          <button class="btn btn--ghost" type="button" @click="activeModal = ''">Cancel</button>
+          <button class="btn btn--primary" type="submit">Add item</button>
         </div>
       </form>
     </div>

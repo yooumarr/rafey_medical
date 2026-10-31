@@ -1,0 +1,42 @@
+{# Fields of catalog.forms.ProductForm, laid out with the pack-less unit model:
+   strip forms ask Pieces per strip, everything sized asks Size (Ml/Gm/Mdi). #}
+<div
+  x-data="{
+          chosenForm: 'tablet',
+          stripForms: ['tablet', 'capsule'],
+          sizeUnit() {
+            const m = { syrup:'Ml', suspension:'Ml', drops:'Ml', injection:'Ml',
+                        inhaler:'Mdi', cream:'Gm', ointment:'Gm', powder:'Gm' };
+            return m[this.chosenForm] || '';
+          },
+          isStripForm() { return this.stripForms.includes(this.chosenForm); }
+        }"
+  x-init="chosenForm = $refs.itemForm.value"
+>
+  <div class="form-grid">
+    {% include "partials/field.html" with field=f.name %}
+    {% include "partials/field.html" with field=f.company %}
+    {% include "partials/field.html" with field=f.form %}
+    {% include "partials/field.html" with field=f.strength %}
+    <div class="field" x-show="isStripForm()" x-cloak>
+      <label for="{{ f.pieces_per_strip.id_for_label }}">
+        Pieces per strip <span style="color:var(--danger);">*</span>
+      </label>
+      {{ f.pieces_per_strip }}
+      {% if f.pieces_per_strip.help_text %}<span class="field__help">{{ f.pieces_per_strip.help_text }}</span>{% endif %}
+      {% for error in f.pieces_per_strip.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+    </div>
+    <div class="field" x-show="!isStripForm()" x-cloak>
+      <label for="{{ f.size_value.id_for_label }}">
+        Size <span x-text="sizeUnit()" x-show="sizeUnit()"></span>
+      </label>
+      {{ f.size_value }}
+      {% if f.size_value.help_text %}<span class="field__help">{{ f.size_value.help_text }}</span>{% endif %}
+      {% for error in f.size_value.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+    </div>
+    {% include "partials/field.html" with field=f.mrp %}
+    {% include "partials/field.html" with field=f.reorder_level %}
+    {% include "partials/field.html" with field=f.schedule %}
+    {% include "partials/field.html" with field=f.is_active %}
+  </div>
+</div>

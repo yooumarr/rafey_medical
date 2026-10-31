@@ -73,7 +73,7 @@ class PurchaseOrderLineForm(forms.Form):
     )
     quantity = forms.IntegerField(min_value=1)
     unit = forms.ChoiceField(
-        choices=(("pack", "Pack"), ("strip", "Strip"), ("piece", "Piece"))
+        choices=(("unit", "Unit"), ("strip", "Strip"), ("piece", "Piece"))
     )
     unit_cost = forms.DecimalField(
         min_value=0,
@@ -127,19 +127,19 @@ class StockEntryForm(forms.Form):
     )
     quantity = forms.IntegerField(min_value=1, label="Quantity")
     unit = forms.ChoiceField(
-        choices=[("pack", "Pack"), ("strip", "Strip"), ("piece", "Piece")],
-        initial="pack",
+        choices=[("unit", "Unit"), ("strip", "Strip"), ("piece", "Piece")],
+        initial="unit",
         label="Unit",
     )
     mrp = forms.DecimalField(
-        min_value=0, max_digits=12, decimal_places=2, label="MRP per strip"
+        min_value=0, max_digits=12, decimal_places=2, label="MRP"
     )
     purchase_rate = forms.DecimalField(
         min_value=0,
         max_digits=12,
         decimal_places=2,
         required=False,
-        label="Purchase rate per strip",
+        label="Purchase rate",
     )
     distributor = forms.ModelChoiceField(
         queryset=Distributor.objects.order_by("name"),

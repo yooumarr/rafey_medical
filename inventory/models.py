@@ -206,7 +206,7 @@ class PurchaseBill(models.Model):
 
 class PurchaseBillLine(models.Model):
     class Unit(models.TextChoices):
-        PACK = "pack", "Pack"
+        UNIT = "unit", "Unit"
         STRIP = "strip", "Strip"
         PIECE = "piece", "Piece"
 
@@ -260,7 +260,7 @@ class Batch(models.Model):
         help_text="Price printed on one strip of this batch.",
     )
     purchase_rate = models.DecimalField(
-        "purchase rate (per pack)",
+        "purchase rate (per strip / unit)",
         max_digits=12,
         decimal_places=2,
         null=True,
