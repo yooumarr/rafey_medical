@@ -75,7 +75,7 @@
       <tbody>
         {% for line in bill.lines.all %}
           <tr>
-            <td><strong>{{ line.product.display_name }}</strong><div class="small muted">{{ line.product.code }}</div></td>
+            <td><strong>{{ line.product.display_name }}</strong></td>
             <td>{{ line.batch_no }}</td>
             <td>{{ line.expiry_date|date:"m/Y" }}</td>
             <td class="num">{{ line.quantity }}</td>

@@ -20,7 +20,6 @@ def product_list_context(query: str, details_product_id: str = "") -> dict:
     if query:
         products = products.filter(
             Q(name__icontains=query)
-            | Q(code__icontains=query)
             | Q(strength__icontains=query)
             | Q(manufacturer__name__icontains=query)
         )

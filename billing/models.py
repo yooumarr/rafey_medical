@@ -141,7 +141,6 @@ class InvoiceLine(models.Model):
 
     # Snapshots: the bill must not change when the catalogue changes later.
     product_name = models.CharField(max_length=200)
-    product_code = models.CharField(max_length=24, blank=True)
     batch_no = models.CharField(max_length=60, blank=True)
     expiry_label = models.CharField(max_length=7, blank=True)
 

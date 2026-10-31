@@ -44,7 +44,7 @@
           <tr>
             <td>
               <strong>{{ batch.product.display_name }}</strong>
-              <div class="small muted">{{ batch.product.manufacturer.name }} · {{ batch.product.code }}</div>
+              <div class="small muted">{{ batch.product.manufacturer.name }}</div>
             </td>
             <td class="small nowrap">{{ batch.batch_no }}<div class="muted">{{ batch.internal_code }}</div></td>
             <td><span class="badge {% if batch.is_expired %}badge--danger{% elif batch.expires_soon %}badge--warn{% else %}badge--ok{% endif %}">{{ batch.expiry_label }}</span></td>

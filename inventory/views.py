@@ -79,7 +79,7 @@ def stock_list_context(request):
     if query:
         batches = batches.filter(
             Q(product__name__icontains=query)
-            | Q(product__code__icontains=query)
+            | Q(product__strength__icontains=query)
             | Q(batch_no__icontains=query)
             | Q(internal_code__icontains=query)
         )

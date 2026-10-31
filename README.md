@@ -11,7 +11,7 @@ the "ledger, not balance" and "stock is a movement log" rules explain most of th
 
 Billing module (phase 1):
 
-* **Counter screen** — search by name/code, barcode-scanner friendly (scanner types
+* **Counter screen** — search by name/company/strength, barcode-scanner friendly (scanner types
   into the search box), sells by **pack / strip / piece**, live totals, optional
   customer name and phone, per-line discount and price override.
 * **Stock deduction on completion** — completing a sale deducts stock FEFO

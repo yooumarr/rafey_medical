@@ -13,7 +13,6 @@ class ManufacturerAdmin(admin.ModelAdmin):
 class ProductAdmin(admin.ModelAdmin):
     list_display = (
         "display_name",
-        "code",
         "manufacturer",
         "form",
         "pieces_per_pack",
@@ -22,9 +21,8 @@ class ProductAdmin(admin.ModelAdmin):
         "data_source",
     )
     list_filter = ("form", "is_active", "schedule", "manufacturer", "data_source")
-    search_fields = ("name", "code", "strength", "manufacturer__name")
+    search_fields = ("name", "strength", "manufacturer__name")
     readonly_fields = (
-        "code",
         "data_source",
         "source_id",
         "package_description",
