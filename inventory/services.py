@@ -329,7 +329,14 @@ def post_purchase_bill(
         raise PurchaseBillError("Add and check at least one bill line first.")
 
     for line in lines:
-        pieces_per_unit = line.product.pieces_for(line.unit, 1)
+        try:
+            pieces_per_unit = line.product.pieces_for(line.unit, 1)
+        except ValueError as exc:
+            unit_label = line.get_unit_display()
+            raise PurchaseBillError(
+                f"{line.product.display_name}: the unit {unit_label} does not match how "
+                "this item is packed. Edit the line and pick the item's strip or unit."
+            ) from exc
         purchase_rate_per_pack = line.purchase_rate * Decimal(
             line.product.pieces_per_pack
         ) / Decimal(pieces_per_unit)
