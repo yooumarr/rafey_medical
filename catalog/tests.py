@@ -34,7 +34,7 @@ class ProductModalTests(TestCase):
 
         self.assertContains(response, 'class="table catalog-items-table"')
         self.assertNotContains(response, "<th>Code</th>")
-        self.assertContains(response, '<th class="num">MRP / strip</th>')
+        self.assertContains(response, '<th class="num">MRP</th>')
         self.assertContains(response, '<th class="num">In stock</th>')
 
     def test_items_table_shows_company_under_the_name_and_a_size_column(self):
