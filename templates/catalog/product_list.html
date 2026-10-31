@@ -38,6 +38,7 @@
         <tr>
           <th></th>
           <th>Item</th>
+          <th>Form</th>
           <th>Size</th>
           <th class="num">MRP / strip</th>
           <th class="num">In stock</th>
@@ -55,8 +56,8 @@
                 <strong>{{ product.display_name }}</strong>
               </a>
               <div class="small muted">{{ product.manufacturer.name }}</div>
-              <div class="small muted">{{ product.get_form_display }}{% if product.schedule %} · Schedule {{ product.schedule }}{% endif %}</div>
             </td>
+            <td class="small nowrap">{{ product.get_form_display }}{% if product.schedule %} <span class="small muted">· Sch {{ product.schedule }}</span>{% endif %}</td>
             <td class="small nowrap">{{ product.size_label }}</td>
             <td class="num">
               {{ product.mrp|money }}
@@ -79,7 +80,7 @@
           </tr>
         {% empty %}
           <tr>
-            <td colspan="6">
+            <td colspan="7">
               <div class="empty">
                 <div class="empty__title">No items found</div>
                 <div>Add your first medicine, or clear the search.</div>

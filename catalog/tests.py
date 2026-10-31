@@ -46,6 +46,7 @@ class ProductModalTests(TestCase):
 
         self.assertNotContains(response, "<th>Company</th>")
         self.assertNotContains(response, "<th>Strip</th>")
+        self.assertContains(response, "<th>Form</th>")
         self.assertContains(response, "<th>Size</th>")
         self.assertContains(response, '<div class="small muted">Cipla</div>')
         self.assertContains(response, "15 tablets")
