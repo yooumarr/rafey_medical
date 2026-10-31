@@ -188,6 +188,16 @@ a:hover {
   min-height: 100vh;
 }
 
+@media (min-width: 1001px) {
+  .app.sidebar--hidden {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app.sidebar--hidden .sidebar {
+    display: none;
+  }
+}
+
 .sidebar {
   position: sticky;
   top: 0;
