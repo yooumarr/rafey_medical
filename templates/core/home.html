@@ -10,7 +10,7 @@
     <h1 class="page-title">Good day{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}</h1>
     <p class="page-sub">{{ today|date:"l, j F Y" }}</p>
   </div>
-  <a class="btn btn--primary" href="{% url 'billing:new' %}">
+  <a class="btn btn--primary" href="{% url 'billing:new' %}?tab=new">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     New bill
   </a>
@@ -106,7 +106,7 @@
 <div class="card" style="margin-top:20px;">
   <div class="card__head">
     <span class="card__title">Recent bills</span>
-    <a class="small" href="{% url 'billing:invoice_list' %}">View all</a>
+    <a class="small" href="{% url 'billing:new' %}?tab=history">View all</a>
   </div>
   <div class="table-wrap">
     <table class="table">

@@ -56,6 +56,7 @@
                 <strong>{{ product.display_name }}</strong>
               </a>
               <div class="small muted">{{ product.get_form_display }}{% if product.schedule %} · Schedule {{ product.schedule }}{% endif %}</div>
+              {% if product.is_test_data %}<div><span class="badge badge--warn">Test data · {{ product.data_source }}</span></div>{% endif %}
             </td>
             <td class="small">{{ product.manufacturer.name }}</td>
             <td class="small nowrap">{{ product.strip_label }}</td>
@@ -71,7 +72,11 @@
               </span>
             </td>
             <td class="num nowrap">
-              <a class="btn btn--ghost btn--sm" href="{% url 'inventory:stock_entry' %}?product={{ product.pk }}&amp;modal=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}">+ Stock</a>
+              {% if product.is_active %}
+                <a class="btn btn--ghost btn--sm" href="{% url 'inventory:stock_entry' %}?product={{ product.pk }}&amp;modal=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}">+ Stock</a>
+              {% else %}
+                <span class="small muted">Inactive</span>
+              {% endif %}
             </td>
           </tr>
         {% empty %}
@@ -105,10 +110,14 @@
         <div><dt>Strength</dt><dd>{{ details_product.strength|default:"—" }}</dd></div>
         <div><dt>Strip size</dt><dd>{{ details_product.pieces_per_strip }} pieces</dd></div>
         <div><dt>Pack size</dt><dd>{{ details_product.strips_per_pack }} strips</dd></div>
-        <div><dt>Default MRP / strip</dt><dd>{{ details_product.mrp|money }}</dd></div>
+        <div><dt>{% if details_product.is_test_data %}Catalogue MRP / unit{% else %}Default MRP / strip{% endif %}</dt><dd>{{ details_product.mrp|money }}</dd></div>
+        {% if details_product.package_description %}<div><dt>Catalogue pack size</dt><dd>{{ details_product.package_description }}</dd></div>{% endif %}
         <div><dt>Reorder level</dt><dd>{{ details_product.reorder_level }} pieces</dd></div>
         <div><dt>Schedule</dt><dd>{{ details_product.get_schedule_display|default:"Not scheduled" }}</dd></div>
         <div><dt>Status</dt><dd>{% if details_product.is_active %}Active{% else %}Inactive{% endif %}</dd></div>
+        {% if details_product.is_test_data %}
+          <div><dt>Source</dt><dd>{{ details_product.data_source }} · Catalogue ID {{ details_product.source_id }}. Manufacturer is not listed by the source. Test data only.</dd></div>
+        {% endif %}
       </dl>
 
       <h3 class="catalog-batches-title">Stock batches</h3>

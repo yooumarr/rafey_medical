@@ -19,6 +19,10 @@ document.addEventListener("alpine:init", () => {
     saving: false,
     error: "",
     searchTimer: null,
+    searchedQuery: "",
+    searchSequence: 0,
+    searchingQuery: "",
+    searchPromise: null,
 
     init() {
       this.$nextTick(() => this.$refs.search && this.$refs.search.focus());
@@ -50,25 +54,46 @@ document.addEventListener("alpine:init", () => {
     // -- search ---------------------------------------------------------
     async runSearch() {
       const query = this.query.trim();
-      this.error = "";
-      if (!query) {
-        this.results = [];
-        this.open = false;
-        return;
+      if (this.searchPromise && this.searchingQuery === query) {
+        return this.searchPromise;
       }
+      const sequence = ++this.searchSequence;
+      this.searchingQuery = query;
+      this.error = "";
+      const request = (async () => {
+        if (!query) {
+          this.results = [];
+          this.open = false;
+          this.searchedQuery = "";
+          return;
+        }
+        try {
+          const response = await fetch(
+            `/billing/search/?q=${encodeURIComponent(query)}`,
+            { headers: { Accept: "application/json" } }
+          );
+          if (!response.ok) throw new Error("search failed");
+          const data = await response.json();
+          if (sequence !== this.searchSequence) return;
+          this.results = data.results || [];
+          this.open = this.results.length > 0;
+          this.cursor = 0;
+          this.searchedQuery = query;
+        } catch (err) {
+          if (sequence !== this.searchSequence) return;
+          this.results = [];
+          this.open = false;
+          this.searchedQuery = query;
+        }
+      })();
+      this.searchPromise = request;
       try {
-        const response = await fetch(
-          `/billing/search/?q=${encodeURIComponent(query)}`,
-          { headers: { Accept: "application/json" } }
-        );
-        if (!response.ok) throw new Error("search failed");
-        const data = await response.json();
-        this.results = data.results || [];
-        this.open = this.results.length > 0;
-        this.cursor = 0;
-      } catch (err) {
-        this.results = [];
-        this.open = false;
+        await request;
+      } finally {
+        if (this.searchPromise === request) {
+          this.searchPromise = null;
+          this.searchingQuery = "";
+        }
       }
     },
 
@@ -78,7 +103,10 @@ document.addEventListener("alpine:init", () => {
         (this.cursor + delta + this.results.length) % this.results.length;
     },
 
-    addFirst() {
+    async addFirst() {
+      if (this.searchedQuery !== this.query.trim()) {
+        await this.runSearch();
+      }
       if (this.open && this.results[this.cursor]) {
         this.add(this.results[this.cursor]);
       }
@@ -89,7 +117,10 @@ document.addEventListener("alpine:init", () => {
       if (!product.units || !product.units.length) return;
       const unit = product.units[0];
       const existing = this.items.find(
-        (line) => line.product.id === product.id && line.unit === unit.value
+        (line) =>
+          line.product.id === product.id &&
+          line.unit === unit.value &&
+          line.product.batch_id === product.batch_id
       );
       if (existing) {
         existing.qty += 1;
@@ -106,6 +137,8 @@ document.addEventListener("alpine:init", () => {
       this.query = "";
       this.results = [];
       this.open = false;
+      this.searchedQuery = "";
+      this.searchSequence += 1;
       this.cursor = 0;
       this.error = "";
       this.$nextTick(() => this.$refs.search && this.$refs.search.focus());
@@ -260,6 +293,7 @@ document.addEventListener("alpine:init", () => {
             : null,
         items: this.items.map((line) => ({
           product_id: line.product.id,
+          batch_id: line.product.batch_id || null,
           sold_unit: line.unit,
           units_sold: Number(line.qty) || 0,
           unit_price: String(line.price),

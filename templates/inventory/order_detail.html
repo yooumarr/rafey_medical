@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}{{ order.order_number }} · Orders · Rafey Medical{% endblock %}
+{% block breadcrumb %}Orders{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{{ order.order_number }}</h1>
+    <p class="page-sub"><a href="{% url 'inventory:distributor_detail' order.distributor_id %}">{{ order.distributor.name }}</a>{% if order.expected_delivery_date %} · Expected {{ order.expected_delivery_date|date:"j M Y" }}{% endif %}</p>
+  </div>
+  <div class="inline-actions order-header-actions">
+    <span class="badge {% if order.status == 'received' %}badge--ok{% elif order.status == 'partial' %}badge--warn{% elif order.status == 'cancelled' %}badge--danger{% else %}badge--muted{% endif %}">{{ order.get_status_display }}</span>
+    {% if order.status != "cancelled" %}<a class="btn btn--primary" href="{% url 'inventory:purchase_bill_create' %}?order={{ order.pk }}">Receive bill and add stock</a>{% endif %}
+    <a class="btn btn--ghost" href="{% url 'inventory:purchase_order_list' %}">Back to orders</a>
+  </div>
+</div>
+
+{% if order.notes %}<p class="order-notes">{{ order.notes|linebreaksbr }}</p>{% endif %}
+{% if order.purchase_bills.all %}
+  <div class="alert alert--info purchase-order-bills">
+    Distributor invoices:
+    {% for bill in order.purchase_bills.all %}
+      <a href="{% url 'inventory:purchase_bill_detail' bill.pk %}">{{ bill.invoice_number }}</a>{% if not forloop.last %}, {% endif %}
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if order.status == "ordered" or order.status == "partial" %}
+  <div class="alert alert--info order-stock-note">Recording delivery progress here does not update inventory. To check delivered items against the distributor's bill and add their batches, use <a href="{% url 'inventory:purchase_bill_create' %}?order={{ order.pk }}">Receive bill and add stock</a>.</div>
+{% endif %}
+
+<div class="card stock-list-card">
+  <div class="table-wrap">
+    <table class="table stock-list-table">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Ordered</th>
+          <th>Received</th>
+          <th>Remaining</th>
+          <th class="num">Unit cost</th>
+          <th class="num">Line total</th>
+          {% if order.status == "ordered" or order.status == "partial" %}<th>Record delivery</th>{% endif %}
+          {% if order.status == "draft" %}<th></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in order.lines.all %}
+          <tr>
+            <td>
+              <strong>{{ line.product.display_name }}</strong>
+              <div class="small muted">{{ line.product.code }}</div>
+            </td>
+            <td>{{ line.quantity }} {{ line.unit }}</td>
+            <td>{{ line.received_quantity }} {{ line.unit }}</td>
+            <td>{{ line.remaining_quantity }} {{ line.unit }}</td>
+            <td class="num">{{ line.unit_cost|money }}</td>
+            <td class="num">{{ line.total|money }}</td>
+            {% if order.status == "ordered" or order.status == "partial" %}
+              <td>
+                {% if line.remaining_quantity %}
+                  <form method="post" class="order-receive-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="receive">
+                    <input type="hidden" name="line_id" value="{{ line.pk }}">
+                    <input type="number" name="quantity" min="1" max="{{ line.remaining_quantity }}" placeholder="{{ line.remaining_quantity }}" aria-label="Quantity received for {{ line.product.display_name }}" required>
+                    <button class="btn btn--primary btn--sm" type="submit">Record</button>
+                  </form>
+                {% else %}
+                  <span class="badge badge--ok">Complete</span>
+                {% endif %}
+              </td>
+            {% endif %}
+            {% if order.status == "draft" %}
+              <td class="num">
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="remove_line">
+                  <input type="hidden" name="line_id" value="{{ line.pk }}">
+                  <button class="btn btn--ghost btn--sm" type="submit">Remove</button>
+                </form>
+              </td>
+            {% endif %}
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="{% if order.status == 'ordered' or order.status == 'partial' or order.status == 'draft' %}7{% else %}6{% endif %}">
+              <div class="empty">
+                <div class="empty__title">No items on this order yet</div>
+                <div>Add at least one item before placing it.</div>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th colspan="5">Order total</th>
+          <th class="num">{{ order.total|money }}</th>
+          {% if order.status == "ordered" or order.status == "partial" %}<th></th>{% endif %}
+          {% if order.status == "draft" %}<th></th>{% endif %}
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+{% if order.status == "draft" %}
+  <div class="card order-add-line">
+    <div class="card__head"><span class="card__title">Add item to order</span></div>
+    <div class="card__body">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_line">
+        {% if line_form.non_field_errors %}<div class="alert alert--error">{{ line_form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid order-line-fields">
+          {% include "partials/field.html" with field=line_form.product %}
+          {% include "partials/field.html" with field=line_form.quantity %}
+          {% include "partials/field.html" with field=line_form.unit %}
+          {% include "partials/field.html" with field=line_form.unit_cost %}
+        </div>
+        <div class="inline-actions">
+          <button class="btn btn--primary" type="submit">Add item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+{% if order.status == "draft" or order.status == "ordered" or order.status == "partial" %}
+  <div class="inline-actions order-actions">
+    {% if order.status == "draft" %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="place">
+        <button class="btn btn--primary" type="submit" {% if not order.lines.all %}disabled{% endif %}>Place order</button>
+      </form>
+    {% endif %}
+    <form method="post" onsubmit="return confirm('Cancel this purchase order?');">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="cancel">
+      <button class="btn btn--danger" type="submit">Cancel order</button>
+    </form>
+  </div>
+{% endif %}
+{% endblock %}

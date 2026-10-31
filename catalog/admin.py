@@ -19,8 +19,16 @@ class ProductAdmin(admin.ModelAdmin):
         "pieces_per_pack",
         "mrp",
         "is_active",
+        "data_source",
     )
-    list_filter = ("form", "is_active", "schedule", "manufacturer")
+    list_filter = ("form", "is_active", "schedule", "manufacturer", "data_source")
     search_fields = ("name", "code", "strength", "manufacturer__name")
-    readonly_fields = ("code", "created_at", "updated_at")
+    readonly_fields = (
+        "code",
+        "data_source",
+        "source_id",
+        "package_description",
+        "created_at",
+        "updated_at",
+    )
     autocomplete_fields = ("manufacturer",)

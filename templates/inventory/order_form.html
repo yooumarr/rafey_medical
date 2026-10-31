@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}New purchase order · Rafey Medical{% endblock %}
+{% block breadcrumb %}Orders{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">New purchase order</h1>
+    <p class="page-sub">Create a draft, then add items before placing it.</p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'inventory:purchase_order_list' %}">Back to orders</a>
+</div>
+
+<form method="post" class="distributor-form">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert--error" style="margin-bottom:16px;">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="card">
+    <div class="card__head"><span class="card__title">Order details</span></div>
+    <div class="card__body">
+      <div class="form-grid">
+        <div class="field span-2">
+          <label for="{{ form.distributor.id_for_label }}">Distributor <span style="color:var(--danger);">*</span></label>
+          {{ form.distributor }}
+          {% for error in form.distributor.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+          {% if not form.distributor.field.queryset.exists %}
+            <span class="field__help">Add a distributor first from <a href="{% url 'inventory:distributor_create' %}">Distributors</a>.</span>
+          {% endif %}
+        </div>
+        {% include "partials/field.html" with field=form.expected_delivery_date %}
+        <div class="field span-2">
+          <label for="{{ form.notes.id_for_label }}">Notes</label>
+          {{ form.notes }}
+          {% for error in form.notes.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="inline-actions">
+    <button class="btn btn--primary" type="submit" {% if not form.distributor.field.queryset.exists %}disabled{% endif %}>Create draft</button>
+    <a class="btn btn--ghost" href="{% url 'inventory:purchase_order_list' %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

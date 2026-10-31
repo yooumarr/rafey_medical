@@ -1,19 +1,33 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}New bill · Rafey Medical{% endblock %}
-{% block breadcrumb %}Counter{% endblock %}
+{% block title %}Billing · Rafey Medical{% endblock %}
+{% block breadcrumb %}Billing{% endblock %}
 {% block head %}<script src="{% static 'js/billing.js' %}?v={{ asset_version }}"></script>{% endblock %}
 
 {% block content %}
+<div x-data="{ billModalOpen: '{{ active_tab }}' === 'new' }" @keydown.escape.window="billModalOpen = false">
 <div class="page-head">
   <div>
-    <h1 class="page-title">New bill</h1>
-    <p class="page-sub">Scan a barcode or type a name. Stock is deducted when you complete the sale.</p>
+    <h1 class="page-title">Billing</h1>
+    <p class="page-sub">Create bills and review completed sales.</p>
   </div>
-  <a class="btn btn--ghost" href="{% url 'billing:invoice_list' %}">Bill history</a>
 </div>
 
+<section>
+  {% include "billing/_history.html" %}
+</section>
+
+<div class="modal billing-modal" x-show="billModalOpen" x-cloak>
+  <div class="modal__scrim" @click="billModalOpen = false"></div>
+  <div class="modal__panel modal__panel--billing" role="dialog" aria-modal="true" aria-labelledby="billing-counter-title">
+    <div class="modal__head billing-modal__head">
+      <div>
+        <h2 class="modal__title" id="billing-counter-title">New bill</h2>
+        <p class="page-sub billing-counter-intro">Scan a barcode or type a name. Stock is deducted when you complete the sale.</p>
+      </div>
+      <button class="modal__close" type="button" @click="billModalOpen = false" aria-label="Close new bill">&times;</button>
+    </div>
 <div class="counter" x-data="billingCounter" x-cloak>
   <section class="counter__main">
     <section class="patient-card" aria-label="Patient and doctor details">
@@ -43,9 +57,6 @@
     </section>
 
     <div class="search">
-      <span class="search__icon">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      </span>
       <input
         class="field-input search__input"
         type="text"
@@ -77,6 +88,14 @@
                 <span x-text="product.form"></span>
                 <span> · </span>
                 <span x-text="product.code"></span>
+                <template x-if="product.batch_id">
+                  <span>
+                    <span> · Batch </span>
+                    <span x-text="product.batch_no"></span>
+                    <span> · Exp </span>
+                    <span x-text="product.expiry"></span>
+                  </span>
+                </template>
               </div>
             </div>
             <div class="search-result__price" x-text="money(product.mrp)"></div>
@@ -113,6 +132,12 @@
               <span x-text="line.product.company"></span>
               <span> · </span>
               <span x-text="line.product.code"></span>
+              <template x-if="line.product.batch_id">
+                <span>
+                  <span> · Batch </span>
+                  <span x-text="line.product.batch_no"></span>
+                </span>
+              </template>
               <template x-if="overStock(line)">
                 <span class="badge badge--danger" style="margin-left:6px;">over stock</span>
               </template>
@@ -194,5 +219,7 @@
       </p>
     </div>
   </aside>
+</div>
+</div>
 </div>
 {% endblock %}

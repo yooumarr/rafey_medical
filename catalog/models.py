@@ -105,12 +105,22 @@ class Product(TimeStampedModel):
         max_length=2, choices=Schedule.choices, blank=True, default=""
     )
     is_active = models.BooleanField(default=True)
+    data_source = models.CharField(max_length=80, blank=True, editable=False)
+    source_id = models.CharField(max_length=100, blank=True, editable=False)
+    package_description = models.CharField(max_length=120, blank=True, editable=False)
 
     objects = ProductQuerySet.as_manager()
 
     class Meta:
         ordering = ["name", "strength"]
         indexes = [models.Index(fields=["name"]), models.Index(fields=["code"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["data_source", "source_id"],
+                condition=~Q(source_id=""),
+                name="unique_product_source_identifier",
+            )
+        ]
 
     def __str__(self) -> str:
         return self.display_name
@@ -122,7 +132,12 @@ class Product(TimeStampedModel):
 
     @property
     def display_name(self) -> str:
-        return f"{self.name} {self.strength}".strip()
+        name = f"{self.name} {self.strength}".strip()
+        return f"[TEST DATA] {name}" if self.data_source else name
+
+    @property
+    def is_test_data(self) -> bool:
+        return bool(self.data_source)
 
     @property
     def pack_label(self) -> str:

@@ -4,11 +4,12 @@ Status: proposal v2 — tax regime, selling units and shop count resolved
 Scope: **one shop**, 3–4 users, LAN-first, print-heavy, **India GST**, sold in
 pieces / strips / full packs.
 
-**Implementation status:** phase 1 (billing), the item/stock screens and the customer
-debt ledger are built — see `README.md`. Sections below still describe the target
-design. Not started: purchase orders, labels, and the supplier side of the ledger.
-GST is handled by the shop's lawyer, so invoices currently carry no tax columns; §5.7
-stays as the reference when that changes.
+**Implementation status:** billing, item/stock screens, customer debt ledger, purchase
+orders, distributor bill intake, and batch barcode stickers are implemented — see
+`README.md`. Distributor PDFs are retained privately; extracted text is reference-only
+and bill lines are entered/checked before posting stock. Automated bill-line extraction
+and OCR remain future work. GST is handled by the shop's lawyer, so invoices currently
+carry no tax columns; §5.7 stays as the reference when that changes.
 
 ---
 

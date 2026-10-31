@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Add purchase bill · Rafey Medical{% endblock %}
+{% block breadcrumb %}Bills / receive{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Add distributor bill</h1>
+    <p class="page-sub">Upload the PDF, then check every bill line before it changes stock.</p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_list' %}">Back to bills</a>
+</div>
+
+<div class="card purchase-bill-card">
+  <div class="card__body">
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="form-grid">
+        {% include "partials/field.html" with field=form.distributor %}
+        {% include "partials/field.html" with field=form.order %}
+        {% include "partials/field.html" with field=form.invoice_number %}
+        {% include "partials/field.html" with field=form.invoice_date %}
+        {% include "partials/field.html" with field=form.pdf span=True %}
+        {% include "partials/field.html" with field=form.notes span=True %}
+      </div>
+      <p class="small muted purchase-bill-note">
+        Invoice numbers are unique for each distributor. The app extracts readable PDF text for reference,
+        but does not guess product or batch fields. Scanned PDFs can be entered manually.
+      </p>
+      <div class="inline-actions">
+        <button class="btn btn--primary" type="submit">Upload bill for checking</button>
+        <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_list' %}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

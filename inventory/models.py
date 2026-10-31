@@ -8,12 +8,15 @@ That is what makes recalls, expiry write-offs and audit trails possible.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from uuid import uuid4
 
 from django.conf import settings
 from django.db import models
 from django.db.models import Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+
+from .storage import PrivatePurchaseBillStorage
 
 
 def month_start(on: date | None = None) -> date:
@@ -47,6 +50,198 @@ class BatchQuerySet(models.QuerySet):
         return self.filter(expiry_date__gte=month_start(on))
 
 
+class Distributor(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    phone = models.CharField(max_length=30, blank=True)
+    address = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class PurchaseOrder(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        ORDERED = "ordered", "Ordered"
+        PARTIAL = "partial", "Partially received"
+        RECEIVED = "received", "Received"
+        CANCELLED = "cancelled", "Cancelled"
+
+    distributor = models.ForeignKey(
+        Distributor, on_delete=models.PROTECT, related_name="purchase_orders"
+    )
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.DRAFT
+    )
+    expected_delivery_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="purchase_orders",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self) -> str:
+        return self.order_number
+
+    @property
+    def order_number(self) -> str:
+        return f"PO-{self.pk:06d}"
+
+    @property
+    def total(self):
+        return sum(
+            (line.total for line in self.lines.all()),
+            start=0,
+        )
+
+
+class PurchaseOrderLine(models.Model):
+    order = models.ForeignKey(
+        PurchaseOrder, on_delete=models.CASCADE, related_name="lines"
+    )
+    product = models.ForeignKey(
+        "catalog.Product", on_delete=models.PROTECT, related_name="purchase_order_lines"
+    )
+    quantity = models.PositiveIntegerField()
+    unit = models.CharField(max_length=8)
+    received_quantity = models.PositiveIntegerField(default=0)
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        ordering = ["product__name", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "product"],
+                name="unique_product_per_purchase_order",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product} · {self.quantity} {self.unit}"
+
+    @property
+    def remaining_quantity(self) -> int:
+        return self.quantity - self.received_quantity
+
+    @property
+    def total(self):
+        return self.unit_cost * self.quantity
+
+
+def purchase_bill_upload_path(instance, filename):
+    return f"{uuid4().hex}.pdf"
+
+
+class PurchaseBill(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Needs checking"
+        POSTED = "posted", "Added to stock"
+
+    distributor = models.ForeignKey(
+        Distributor, on_delete=models.PROTECT, related_name="purchase_bills"
+    )
+    order = models.ForeignKey(
+        PurchaseOrder,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="purchase_bills",
+    )
+    invoice_number = models.CharField(max_length=80)
+    invoice_date = models.DateField(null=True, blank=True)
+    pdf = models.FileField(
+        upload_to=purchase_bill_upload_path,
+        storage=PrivatePurchaseBillStorage(),
+    )
+    extracted_text = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="purchase_bills",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["distributor", "invoice_number"],
+                name="unique_purchase_invoice_per_distributor",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.distributor.name} · {self.invoice_number}"
+
+    @property
+    def bill_number(self):
+        return f"PB-{self.pk:06d}"
+
+    @property
+    def total(self):
+        return sum((line.total for line in self.lines.all()), start=0)
+
+
+class PurchaseBillLine(models.Model):
+    class Unit(models.TextChoices):
+        PACK = "pack", "Pack"
+        STRIP = "strip", "Strip"
+        PIECE = "piece", "Piece"
+
+    bill = models.ForeignKey(
+        PurchaseBill, on_delete=models.CASCADE, related_name="lines"
+    )
+    product = models.ForeignKey(
+        "catalog.Product", on_delete=models.PROTECT, related_name="purchase_bill_lines"
+    )
+    batch = models.ForeignKey(
+        "inventory.Batch",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="purchase_bill_lines",
+    )
+    batch_no = models.CharField(max_length=60)
+    expiry_date = models.DateField(help_text="First day of the expiry month.")
+    quantity = models.PositiveIntegerField()
+    unit = models.CharField(max_length=8, choices=Unit.choices)
+    purchase_rate = models.DecimalField(max_digits=12, decimal_places=2)
+    mrp = models.DecimalField(max_digits=12, decimal_places=2)
+    notes = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["product__name", "batch_no", "pk"]
+
+    def __str__(self):
+        return f"{self.product.display_name} · {self.batch_no}"
+
+    @property
+    def quantity_pieces(self):
+        return self.product.pieces_for(self.unit, self.quantity)
+
+    @property
+    def total(self):
+        return self.purchase_rate * self.quantity
+
+
 class Batch(models.Model):
     product = models.ForeignKey(
         "catalog.Product", on_delete=models.PROTECT, related_name="batches"
@@ -67,7 +262,13 @@ class Batch(models.Model):
         null=True,
         blank=True,
     )
-    distributor = models.CharField(max_length=120, blank=True)
+    distributor = models.ForeignKey(
+        Distributor,
+        on_delete=models.PROTECT,
+        related_name="batches",
+        null=True,
+        blank=True,
+    )
     internal_code = models.CharField(
         max_length=24,
         unique=True,

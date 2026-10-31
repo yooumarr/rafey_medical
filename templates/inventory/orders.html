@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Orders · Rafey Medical{% endblock %}
+{% block breadcrumb %}Orders{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Purchase orders</h1>
+    <p class="page-sub">Create orders for distributors and track deliveries.</p>
+  </div>
+</div>
+
+<div class="catalog-list-toolbar">
+  <form method="get" class="catalog-list-search">
+    <input type="text" name="q" value="{{ query }}" placeholder="Distributor or notes…" aria-label="Search purchase orders">
+    <select name="status" class="order-status-filter" aria-label="Filter purchase orders by status">
+      <option value="">All statuses</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn--primary btn--sm catalog-list-search__submit" type="submit" aria-label="Search purchase orders" title="Search">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="m20 20-4-4"></path>
+      </svg>
+    </button>
+    {% if query or status %}<a class="btn btn--ghost btn--sm" href="{% url 'inventory:purchase_order_list' %}">Clear</a>{% endif %}
+    <a class="btn btn--primary btn--sm" href="{% url 'inventory:purchase_order_create' %}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      New order
+    </a>
+  </form>
+</div>
+
+<div class="card stock-list-card">
+  <div class="table-wrap">
+    <table class="table stock-list-table">
+      <thead>
+        <tr>
+          <th>Order</th>
+          <th>Distributor</th>
+          <th>Created</th>
+          <th>Expected</th>
+          <th>Invoices</th>
+          <th class="num">Items</th>
+          <th class="num">Order total</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for order in orders %}
+          <tr>
+            <td><strong><a href="{% url 'inventory:purchase_order_detail' order.pk %}">{{ order.order_number }}</a></strong></td>
+            <td>{{ order.distributor.name }}</td>
+            <td class="nowrap small">{{ order.created_at|date:"j M Y" }}</td>
+            <td class="nowrap small">{{ order.expected_delivery_date|date:"j M Y"|default:"—" }}</td>
+            <td>{% if order.purchase_bill_count %}<strong>{{ order.purchase_bill_count }}</strong>{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td class="num">{{ order.lines.all|length }}</td>
+            <td class="num">{{ order.total|money }}</td>
+            <td><span class="badge {% if order.status == 'received' %}badge--ok{% elif order.status == 'partial' %}badge--warn{% elif order.status == 'cancelled' %}badge--danger{% else %}badge--muted{% endif %}">{{ order.get_status_display }}</span></td>
+            <td class="num"><a class="btn btn--primary btn--sm" href="{% url 'inventory:purchase_order_detail' order.pk %}">Open</a></td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="9">
+              <div class="empty">
+                <div class="empty__title">{% if query or status %}No matching orders{% else %}No purchase orders yet{% endif %}</div>
+                <div>Create a purchase order to track what you request from distributors.</div>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

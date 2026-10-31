@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Bills / receive · Rafey Medical{% endblock %}
+{% block breadcrumb %}Bills / receive{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Purchase bills</h1>
+    <p class="page-sub">Check the delivered items against the distributor's bill, then add confirmed stock.</p>
+  </div>
+</div>
+
+<div class="catalog-list-toolbar">
+  <form method="get" class="catalog-list-search">
+    <input type="text" name="q" value="{{ query }}" placeholder="Invoice or distributor…" aria-label="Search purchase bills">
+    <select name="status" class="order-status-filter" aria-label="Filter purchase bills by status">
+      <option value="">All statuses</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn--primary btn--sm catalog-list-search__submit" type="submit" aria-label="Search purchase bills" title="Search">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+    </button>
+    {% if query or status %}<a class="btn btn--ghost btn--sm" href="{% url 'inventory:purchase_bill_list' %}">Clear</a>{% endif %}
+    <a class="btn btn--primary btn--sm" href="{% url 'inventory:purchase_bill_create' %}">Upload bill</a>
+  </form>
+</div>
+
+<div class="card stock-list-card">
+  <div class="table-wrap">
+    <table class="table stock-list-table">
+      <thead>
+        <tr><th>Invoice</th><th>Distributor</th><th>Order</th><th>Date</th><th class="num">Lines</th><th class="num">Bill total</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for bill in bills %}
+          <tr>
+            <td><strong><a href="{% url 'inventory:purchase_bill_detail' bill.pk %}">{{ bill.invoice_number }}</a></strong><div class="small muted">{{ bill.bill_number }}</div></td>
+            <td>{{ bill.distributor.name }}</td>
+            <td>{% if bill.order %}<a href="{% url 'inventory:purchase_order_detail' bill.order_id %}">{{ bill.order.order_number }}</a>{% else %}—{% endif %}</td>
+            <td class="nowrap small">{{ bill.invoice_date|date:"j M Y"|default:"—" }}</td>
+            <td class="num">{{ bill.lines.all|length }}</td>
+            <td class="num">{{ bill.total|money }}</td>
+            <td><span class="badge {% if bill.status == 'posted' %}badge--ok{% else %}badge--warn{% endif %}">{{ bill.get_status_display }}</span></td>
+            <td class="num"><a class="btn btn--primary btn--sm" href="{% url 'inventory:purchase_bill_detail' bill.pk %}">Open</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8"><div class="empty"><div class="empty__title">{% if query or status %}No matching bills{% else %}No purchase bills yet{% endif %}</div><div>Upload a distributor PDF to start checking a delivery.</div></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

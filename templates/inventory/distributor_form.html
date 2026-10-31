@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}{% if distributor %}Edit distributor{% else %}Add distributor{% endif %} · Rafey Medical{% endblock %}
+{% block breadcrumb %}Distributors{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{% if distributor %}Edit distributor{% else %}Add distributor{% endif %}</h1>
+    <p class="page-sub">Distributor records are retained while linked to stock batches.</p>
+  </div>
+  <a class="btn btn--ghost" href="{% url 'inventory:distributor_list' %}">Back to distributors</a>
+</div>
+
+<form method="post" class="distributor-form">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <div class="alert alert--error" style="margin-bottom:16px;">{{ form.non_field_errors }}</div>
+  {% endif %}
+  <div class="card">
+    <div class="card__head"><span class="card__title">Distributor details</span></div>
+    <div class="card__body">
+      <div class="form-grid">
+        {% include "partials/field.html" with field=form.name %}
+        {% include "partials/field.html" with field=form.phone %}
+        <div class="field span-2">
+          <label for="{{ form.address.id_for_label }}">{{ form.address.label }}</label>
+          {{ form.address }}
+          {% for error in form.address.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="inline-actions">
+    <button class="btn btn--primary" type="submit">{% if distributor %}Save changes{% else %}Add distributor{% endif %}</button>
+    <a class="btn btn--ghost" href="{% url 'inventory:distributor_list' %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

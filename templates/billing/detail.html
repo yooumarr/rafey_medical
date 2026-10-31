@@ -7,7 +7,7 @@
 {% block content %}
 <div class="print-bar no-print">
   <div class="inline-actions" style="margin:0;">
-    <a class="btn btn--ghost" href="{% url 'billing:new' %}">
+    <a class="btn btn--ghost" href="{% url 'billing:new' %}?tab=new">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
       New bill
     </a>
@@ -25,7 +25,7 @@
         </button>
       </form>
     {% endif %}
-    <a class="btn btn--ghost" href="{% url 'billing:invoice_list' %}">History</a>
+    <a class="btn btn--ghost" href="{% url 'billing:new' %}?tab=history">History</a>
   </div>
 </div>
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.db.models import Count, Q
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -13,15 +14,56 @@ from django.views.decorators.http import require_http_methods
 from catalog.models import Product
 from catalog.views import product_list_context
 
-from .forms import StockEntryForm
-from .models import Batch, month_start
-from .services import StockError, add_stock
+from .forms import (
+    DistributorForm,
+    PurchaseBillCreateForm,
+    PurchaseBillLineForm,
+    PurchaseOrderForm,
+    PurchaseOrderLineForm,
+    PurchaseOrderReceiveForm,
+    StockEntryForm,
+)
+from .models import (
+    Batch,
+    Distributor,
+    PurchaseBill,
+    PurchaseBillLine,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    month_start,
+)
+from .services import (
+    PurchaseBillError,
+    PurchaseOrderError,
+    StockError,
+    add_purchase_order_line,
+    add_stock,
+    cancel_purchase_order,
+    place_purchase_order,
+    post_purchase_bill,
+    receive_purchase_order_line,
+    remove_purchase_bill_line,
+    remove_purchase_order_line,
+    save_purchase_bill_line,
+)
 
 
 @login_required
 def stock_list(request):
-    query = request.GET.get("q", "").strip()
-    tab = request.GET.get("tab", "in_stock")
+    context = stock_list_context(request)
+    if "active_modal" not in context:
+        context["active_modal"] = ""
+    if "stock_form" not in context:
+        context["stock_form"] = StockEntryForm()
+    return render(request, "inventory/stock_list.html", context)
+
+
+def stock_list_context(request):
+    query = request.GET.get("q", request.POST.get("q", "")).strip()
+    tab = request.GET.get("tab", request.POST.get("tab", "in_stock"))
+    sort = request.GET.get("sort", request.POST.get("sort", "name_asc"))
+    if sort not in {"name_asc", "name_desc"}:
+        sort = "name_asc"
 
     batches = (
         Batch.objects.select_related("product", "product__manufacturer")
@@ -43,17 +85,444 @@ def stock_list(request):
         )
         batches = batches.filter(expiry_date__gte=month_start(), expiry_date__lte=soon)
 
-    batches = batches.order_by("expiry_date", "product__name")[:200]
+    product_order = "-product__name" if sort == "name_desc" else "product__name"
+    batches = batches.order_by(product_order, "expiry_date", "batch_no", "pk")[:200]
     total_pieces = sum(batch.stock for batch in batches)
+
+    return {
+        "batches": batches,
+        "query": query,
+        "tab": tab,
+        "sort": sort,
+        "total_pieces": total_pieces,
+    }
+
+
+@login_required
+def distributor_list(request):
+    query = request.GET.get("q", "").strip()
+    distributors = Distributor.objects.annotate(batch_count=Count("batches"))
+    if query:
+        distributors = distributors.filter(
+            Q(name__icontains=query)
+            | Q(phone__icontains=query)
+            | Q(address__icontains=query)
+        )
+    return render(
+        request,
+        "inventory/distributors.html",
+        {
+            "distributors": distributors,
+            "query": query,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def distributor_create(request):
+    form = DistributorForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        distributor = form.save()
+        messages.success(request, f"Distributor {distributor.name} added.")
+        return redirect("inventory:distributor_list")
+    return render(
+        request,
+        "inventory/distributor_form.html",
+        {"form": form, "distributor": None},
+    )
+
+
+@login_required
+def distributor_detail(request, pk: int):
+    distributor = get_object_or_404(Distributor, pk=pk)
+    batches = (
+        distributor.batches.select_related("product", "product__manufacturer")
+        .with_stock()
+        .order_by("product__name", "expiry_date", "batch_no", "pk")
+    )
+    return render(
+        request,
+        "inventory/distributor_detail.html",
+        {
+            "distributor": distributor,
+            "batches": batches,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def distributor_edit(request, pk: int):
+    distributor = get_object_or_404(Distributor, pk=pk)
+    form = DistributorForm(request.POST or None, instance=distributor)
+    if request.method == "POST" and form.is_valid():
+        distributor = form.save()
+        messages.success(request, f"Distributor {distributor.name} updated.")
+        return redirect("inventory:distributor_list")
+    return render(
+        request,
+        "inventory/distributor_form.html",
+        {"form": form, "distributor": distributor},
+    )
+
+
+@login_required
+def purchase_order_list(request):
+    query = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    orders = (
+        PurchaseOrder.objects.select_related("distributor")
+        .prefetch_related("lines")
+        .annotate(purchase_bill_count=Count("purchase_bills", distinct=True))
+    )
+    if query:
+        orders = orders.filter(
+            Q(distributor__name__icontains=query) | Q(notes__icontains=query)
+        )
+    if status in PurchaseOrder.Status.values:
+        orders = orders.filter(status=status)
+    return render(
+        request,
+        "inventory/orders.html",
+        {
+            "orders": orders,
+            "query": query,
+            "status": status,
+            "statuses": PurchaseOrder.Status.choices,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def purchase_order_create(request):
+    form = PurchaseOrderForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        order = form.save(commit=False)
+        order.created_by = request.user
+        order.save()
+        messages.success(
+            request, f"Draft purchase order {order.order_number} created."
+        )
+        return redirect("inventory:purchase_order_detail", pk=order.pk)
+    return render(
+        request,
+        "inventory/order_form.html",
+        {"form": form},
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def purchase_order_detail(request, pk: int):
+    order = get_object_or_404(
+        PurchaseOrder.objects.select_related("distributor").prefetch_related(
+            "lines__product"
+        ),
+        pk=pk,
+    )
+    line_form = PurchaseOrderLineForm()
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "add_line":
+            line_form = PurchaseOrderLineForm(request.POST)
+            if line_form.is_valid():
+                try:
+                    add_purchase_order_line(
+                        order=order,
+                        **line_form.cleaned_data,
+                    )
+                except PurchaseOrderError as exc:
+                    line_form.add_error(None, str(exc))
+                else:
+                    messages.success(request, "Item added to the draft order.")
+                    return redirect(
+                        "inventory:purchase_order_detail", pk=order.pk
+                    )
+        elif action == "remove_line":
+            try:
+                remove_purchase_order_line(
+                    order=order,
+                    line_id=request.POST.get("line_id"),
+                )
+            except (PurchaseOrderError, PurchaseOrderLine.DoesNotExist) as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, "Item removed from the draft order.")
+            return redirect("inventory:purchase_order_detail", pk=order.pk)
+        elif action == "place":
+            try:
+                place_purchase_order(order)
+            except PurchaseOrderError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"Order {order.order_number} placed.")
+            return redirect("inventory:purchase_order_detail", pk=order.pk)
+        elif action == "receive":
+            line = get_object_or_404(
+                PurchaseOrderLine, pk=request.POST.get("line_id"), order=order
+            )
+            form = PurchaseOrderReceiveForm(
+                request.POST, remaining_quantity=line.remaining_quantity
+            )
+            if form.is_valid():
+                try:
+                    receive_purchase_order_line(
+                        line=line,
+                        quantity=form.cleaned_data["quantity"],
+                    )
+                except PurchaseOrderError as exc:
+                    messages.error(request, str(exc))
+                else:
+                    messages.success(
+                        request,
+                        "Delivery quantity recorded. Add the received batch "
+                        "through Bills / receive to update inventory.",
+                    )
+                return redirect("inventory:purchase_order_detail", pk=order.pk)
+            messages.error(
+                request,
+                "Enter a valid received quantity no greater than the amount "
+                "remaining on this line.",
+            )
+            return redirect("inventory:purchase_order_detail", pk=order.pk)
+        elif action == "cancel":
+            try:
+                cancel_purchase_order(order)
+            except PurchaseOrderError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"Order {order.order_number} cancelled.")
+            return redirect("inventory:purchase_order_detail", pk=order.pk)
+        else:
+            messages.error(request, "Unknown purchase-order action.")
+            return redirect("inventory:purchase_order_detail", pk=order.pk)
 
     return render(
         request,
-        "inventory/stock_list.html",
+        "inventory/order_detail.html",
         {
-            "batches": batches,
+            "order": order,
+            "line_form": line_form,
+        },
+    )
+
+
+@login_required
+def purchase_bill_list(request):
+    query = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    bills = PurchaseBill.objects.select_related("distributor", "order").prefetch_related(
+        "lines"
+    )
+    if query:
+        bills = bills.filter(
+            Q(invoice_number__icontains=query)
+            | Q(distributor__name__icontains=query)
+        )
+    if status in PurchaseBill.Status.values:
+        bills = bills.filter(status=status)
+    return render(
+        request,
+        "inventory/purchase_bills.html",
+        {
+            "bills": bills,
             "query": query,
-            "tab": tab,
-            "total_pieces": total_pieces,
+            "status": status,
+            "statuses": PurchaseBill.Status.choices,
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def purchase_bill_create(request):
+    order_id = request.GET.get("order") or request.POST.get("order")
+    initial_order = (
+        get_object_or_404(PurchaseOrder.objects.select_related("distributor"), pk=order_id)
+        if order_id
+        else None
+    )
+    form = PurchaseBillCreateForm(
+        request.POST or None,
+        request.FILES or None,
+        initial_order=initial_order,
+    )
+    if request.method == "POST" and form.is_valid():
+        bill = form.save(commit=False)
+        bill.created_by = request.user
+        bill.extracted_text = form.extracted_text
+        bill.save()
+        messages.success(
+            request,
+            f"Bill {bill.invoice_number} saved for review. Check every line before adding stock.",
+        )
+        return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+    return render(
+        request,
+        "inventory/purchase_bill_form.html",
+        {"form": form},
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def purchase_bill_detail(request, pk: int):
+    bill = get_object_or_404(
+        PurchaseBill.objects.select_related("distributor", "order").prefetch_related(
+            "lines__product", "lines__batch"
+        ),
+        pk=pk,
+    )
+    line_form = PurchaseBillLineForm()
+    editing_line_id = request.GET.get("edit_line")
+    if editing_line_id and bill.status == PurchaseBill.Status.DRAFT:
+        line = get_object_or_404(PurchaseBillLine, pk=editing_line_id, bill=bill)
+        line_form = PurchaseBillLineForm(instance=line)
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action in {"add_line", "save_line"}:
+            line_id = request.POST.get("line_id")
+            line = (
+                get_object_or_404(PurchaseBillLine, pk=line_id, bill=bill)
+                if action == "save_line"
+                else None
+            )
+            line_form = PurchaseBillLineForm(request.POST, instance=line)
+            if line_form.is_valid():
+                try:
+                    save_purchase_bill_line(
+                        bill=bill,
+                        data=line_form.cleaned_data,
+                        line=line,
+                    )
+                except PurchaseBillError as exc:
+                    line_form.add_error(None, str(exc))
+                else:
+                    messages.success(request, "Bill line saved for review.")
+                    return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+        elif action == "remove_line":
+            try:
+                remove_purchase_bill_line(
+                    bill=bill,
+                    line_id=request.POST.get("line_id"),
+                )
+            except (PurchaseBillError, PurchaseBillLine.DoesNotExist) as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, "Bill line removed.")
+            return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+        elif action == "post":
+            try:
+                post_purchase_bill(
+                    bill=bill,
+                    user=request.user,
+                    confirmed=request.POST.get("confirmed") == "yes",
+                )
+            except (PurchaseBillError, StockError) as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(
+                    request,
+                    "Checked bill added to stock. Print barcode stickers for the received items.",
+                )
+            return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+        else:
+            messages.error(request, "Unknown purchase-bill action.")
+            return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+
+    return render(
+        request,
+        "inventory/purchase_bill_detail.html",
+        {
+            "bill": bill,
+            "line_form": line_form,
+            "editing_line_id": int(editing_line_id) if editing_line_id and editing_line_id.isdigit() else None,
+        },
+    )
+
+
+@login_required
+def purchase_bill_pdf(request, pk: int):
+    bill = get_object_or_404(PurchaseBill, pk=pk)
+    return FileResponse(
+        bill.pdf.open("rb"),
+        content_type="application/pdf",
+        filename=f"{bill.bill_number}.pdf",
+    )
+
+
+def _batch_barcode_svg(batch: Batch) -> str:
+    import barcode
+    from barcode.writer import SVGWriter
+
+    symbol = barcode.get("code128", batch.internal_code, writer=SVGWriter())
+    return symbol.render(
+        {
+            "module_width": 0.2,
+            "module_height": 10,
+            "quiet_zone": 2,
+            "write_text": False,
+        }
+    ).decode("utf-8")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def purchase_bill_labels(request, pk: int):
+    bill = get_object_or_404(
+        PurchaseBill.objects.prefetch_related("lines__product", "lines__batch"),
+        pk=pk,
+        status=PurchaseBill.Status.POSTED,
+    )
+    lines = list(bill.lines.filter(batch__isnull=False))
+    label_rows = [
+        {
+            "line": line,
+            "copies": min(max(line.quantity, 1), 500),
+            "error": "",
+        }
+        for line in lines
+    ]
+    total_error = ""
+    labels = []
+
+    if request.method == "POST":
+        total_copies = 0
+        for row in label_rows:
+            line = row["line"]
+            raw_copies = request.POST.get(f"copies_{line.pk}", "")
+            try:
+                copies = int(raw_copies)
+            except ValueError:
+                row["error"] = "Enter a whole number from 1 to 500."
+                continue
+            if not 1 <= copies <= 500:
+                row["error"] = "Enter a whole number from 1 to 500."
+                continue
+            row["copies"] = copies
+            total_copies += copies
+        if total_copies > 1000:
+            total_error = "Print no more than 1,000 labels at a time."
+        if not total_error and not any(row["error"] for row in label_rows):
+            for row in label_rows:
+                line = row["line"]
+                label = {
+                    "line": line,
+                    "svg": _batch_barcode_svg(line.batch),
+                }
+                labels.extend([label] * row["copies"])
+
+    return render(
+        request,
+        "inventory/purchase_bill_labels.html",
+        {
+            "bill": bill,
+            "label_rows": label_rows,
+            "total_error": total_error,
+            "labels": labels,
         },
     )
 
@@ -67,6 +536,10 @@ def stock_entry(request):
         product = get_object_or_404(Product, pk=product_id)
 
     modal = request.GET.get("modal") == "1" or request.POST.get("modal") == "1"
+    stock_modal = (
+        request.GET.get("source") == "stock"
+        or request.POST.get("source") == "stock"
+    )
     query = request.GET.get("q", request.POST.get("q", "")).strip()
     form = StockEntryForm(request.POST or None, product=product)
     if request.method == "POST" and form.is_valid():
@@ -90,11 +563,23 @@ def stock_entry(request):
                 f"{batch.product.display_name} "
                 f"(batch {batch.batch_no}, exp {batch.expiry_label}).",
             )
+            if stock_modal:
+                return redirect("inventory:stock_list")
             if modal:
                 return redirect("catalog:product_list")
             if "save_and_new" in request.POST:
                 return redirect("inventory:stock_entry")
             return redirect("inventory:stock_list")
+    if stock_modal:
+        return render(
+            request,
+            "inventory/stock_list.html",
+            {
+                **stock_list_context(request),
+                "active_modal": "stock",
+                "stock_form": form,
+            },
+        )
     if modal:
         return render(
             request,

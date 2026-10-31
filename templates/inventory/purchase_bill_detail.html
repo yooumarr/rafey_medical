@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}{{ bill.invoice_number }} · Purchase bills · Rafey Medical{% endblock %}
+{% block breadcrumb %}Bills / receive{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{{ bill.invoice_number }}</h1>
+    <p class="page-sub">
+      <a href="{% url 'inventory:distributor_detail' bill.distributor_id %}">{{ bill.distributor.name }}</a>
+      · {{ bill.bill_number }}
+      {% if bill.invoice_date %} · {{ bill.invoice_date|date:"j M Y" }}{% endif %}
+      {% if bill.order %} · Order <a href="{% url 'inventory:purchase_order_detail' bill.order_id %}">{{ bill.order.order_number }}</a>{% endif %}
+    </p>
+  </div>
+  <div class="inline-actions order-header-actions">
+    <span class="badge {% if bill.status == 'posted' %}badge--ok{% else %}badge--warn{% endif %}">{{ bill.get_status_display }}</span>
+    <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_pdf' bill.pk %}">View bill PDF</a>
+    {% if bill.status == "posted" %}<a class="btn btn--primary" href="{% url 'inventory:purchase_bill_labels' bill.pk %}">Print barcode stickers</a>{% endif %}
+    <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_list' %}">Back to bills</a>
+  </div>
+</div>
+
+{% if bill.notes %}<p class="order-notes">{{ bill.notes|linebreaksbr }}</p>{% endif %}
+<div class="alert alert--info purchase-bill-note">
+  The invoice number identifies this distributor bill. Each checked product batch receives its own barcode.
+  {% if bill.status == "draft" %}Nothing changes in stock until you finish checking the lines and confirm below.{% endif %}
+</div>
+
+{% if bill.extracted_text %}
+  <details class="card purchase-bill-source">
+    <summary class="card__head card__title">Readable text extracted from the uploaded PDF</summary>
+    <div class="card__body">
+      <p class="small muted">Reference only; verify the item, batch, expiry, quantity, rate, and MRP against the PDF and delivered goods.</p>
+      <textarea class="field-input purchase-bill-source__text" rows="12" readonly>{{ bill.extracted_text }}</textarea>
+    </div>
+  </details>
+{% else %}
+  <div class="alert alert--warning purchase-bill-note">No selectable text was found in the PDF. Enter the bill lines below after checking the paper or scanned bill.</div>
+{% endif %}
+
+<div class="card stock-list-card">
+  <div class="table-wrap">
+    <table class="table stock-list-table">
+      <thead>
+        <tr><th>Product</th><th>Batch</th><th>Expiry</th><th class="num">Quantity</th><th>Unit</th><th class="num">Rate</th><th class="num">MRP / strip</th><th class="num">Line total</th><th>Check / barcode</th></tr>
+      </thead>
+      <tbody>
+        {% for line in bill.lines.all %}
+          <tr>
+            <td><strong>{{ line.product.display_name }}</strong><div class="small muted">{{ line.product.code }}</div></td>
+            <td>{{ line.batch_no }}</td>
+            <td>{{ line.expiry_date|date:"m/Y" }}</td>
+            <td class="num">{{ line.quantity }}</td>
+            <td>{{ line.get_unit_display }}</td>
+            <td class="num">{{ line.purchase_rate|money }}</td>
+            <td class="num">{{ line.mrp|money }}</td>
+            <td class="num">{{ line.total|money }}</td>
+            <td>
+              {% if bill.status == "draft" %}
+                <a class="btn btn--ghost btn--sm" href="{% url 'inventory:purchase_bill_detail' bill.pk %}?edit_line={{ line.pk }}">Edit</a>
+                <form method="post" class="inline-form">
+                  {% csrf_token %}<input type="hidden" name="action" value="remove_line"><input type="hidden" name="line_id" value="{{ line.pk }}">
+                  <button class="btn btn--ghost btn--sm" type="submit">Remove</button>
+                </form>
+              {% elif line.batch %}
+                <span class="small">{{ line.batch.internal_code }}</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="9"><div class="empty"><div class="empty__title">No bill lines added</div><div>Add each checked line from the invoice. The PDF is retained as a reference.</div></div></td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><th colspan="7">Bill total</th><th class="num">{{ bill.total|money }}</th><th></th></tr></tfoot>
+    </table>
+  </div>
+</div>
+
+{% if bill.status == "draft" %}
+  <div class="card order-add-line">
+    <div class="card__head"><span class="card__title">{% if editing_line_id %}Edit bill line{% else %}Add checked bill line{% endif %}</span></div>
+    <div class="card__body">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="{% if editing_line_id %}save_line{% else %}add_line{% endif %}">
+        {% if editing_line_id %}<input type="hidden" name="line_id" value="{{ editing_line_id }}">{% endif %}
+        {% if line_form.non_field_errors %}<div class="alert alert--error">{{ line_form.non_field_errors }}</div>{% endif %}
+        <p class="small muted">If a new product is not listed, <a href="{% url 'catalog:product_create' %}">add it to Items first</a>, then return here.</p>
+        <div class="form-grid purchase-bill-line-fields">
+          {% include "partials/field.html" with field=line_form.product %}
+          {% include "partials/field.html" with field=line_form.batch_no %}
+          {% include "partials/field.html" with field=line_form.expiry %}
+          {% include "partials/field.html" with field=line_form.quantity %}
+          {% include "partials/field.html" with field=line_form.unit %}
+          {% include "partials/field.html" with field=line_form.purchase_rate %}
+          {% include "partials/field.html" with field=line_form.mrp %}
+          {% include "partials/field.html" with field=line_form.notes span=True %}
+        </div>
+        <div class="inline-actions">
+          <button class="btn btn--primary" type="submit">{% if editing_line_id %}Save line{% else %}Add line{% endif %}</button>
+          {% if editing_line_id %}<a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_detail' bill.pk %}">Cancel edit</a>{% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card purchase-bill-confirm">
+    <div class="card__body">
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="post">
+        <label class="purchase-bill-confirm__check">
+          <input type="checkbox" name="confirmed" value="yes" required>
+          <span>I checked the delivered products and confirmed the product match, batch, expiry, quantity, purchase rate, and MRP against the distributor bill.</span>
+        </label>
+        <button class="btn btn--primary" type="submit" {% if not bill.lines.all %}disabled{% endif %}>Confirm bill and add to stock</button>
+      </form>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

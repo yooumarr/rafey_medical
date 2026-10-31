@@ -22,7 +22,7 @@ class PageTests(TestCase):
         urls = [
             "/",
             "/billing/",
-            "/billing/history/",
+            "/billing/?tab=history",
             "/items/",
             "/items/new/",
             "/stock/",

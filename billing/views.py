@@ -32,7 +32,37 @@ logger = logging.getLogger(__name__)
 
 @login_required
 def new_bill(request):
-    return render(request, "billing/new.html")
+    query = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    active_tab = request.GET.get("tab", "history")
+    if active_tab not in {"history", "new"}:
+        active_tab = "history"
+
+    today = timezone.localdate()
+    invoices = (
+        Invoice.objects.select_related("created_by")
+        .search(query)
+        .annotate(item_count=Count("lines__batch__product", distinct=True))
+    )
+    if status:
+        invoices = invoices.filter(status=status)
+
+    today_totals = Invoice.objects.filter(
+        status=Invoice.Status.FINAL, issued_at__date=today
+    ).aggregate(total=Coalesce(Sum("total"), ZERO_MONEY))
+
+    return render(
+        request,
+        "billing/new.html",
+        {
+            "active_tab": active_tab,
+            "invoices": invoices[:100],
+            "query": query,
+            "status": status,
+            "today_total": today_totals["total"],
+            "today": today,
+        },
+    )
 
 
 @login_required
@@ -112,38 +142,6 @@ def invoice_detail(request, pk: int):
             "invoice": invoice,
             "account_balance": account_balance,
             "auto_print": request.GET.get("print") == "1",
-        },
-    )
-
-
-@login_required
-def invoice_list(request):
-    query = request.GET.get("q", "").strip()
-    today = timezone.localdate()
-
-    invoices = (
-        Invoice.objects.select_related("created_by")
-        .search(query)
-        .annotate(item_count=Count("lines__batch__product", distinct=True))
-    )
-    status = request.GET.get("status", "")
-    if status:
-        invoices = invoices.filter(status=status)
-
-    today_totals = (
-        Invoice.objects.filter(status=Invoice.Status.FINAL, issued_at__date=today)
-        .aggregate(total=Coalesce(Sum("total"), ZERO_MONEY))
-    )
-
-    return render(
-        request,
-        "billing/list.html",
-        {
-            "invoices": invoices[:100],
-            "query": query,
-            "status": status,
-            "today_total": today_totals["total"],
-            "today": today,
         },
     )
 

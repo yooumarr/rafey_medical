@@ -42,6 +42,21 @@ def q2(value) -> Decimal:
 def search_products(query: str, limit: int = 15) -> list[dict]:
     """Products for the counter dropdown, best match first."""
     query = (query or "").strip()
+    if query:
+        scanned_batch = (
+            Batch.objects.filter(internal_code__iexact=query)
+            .sellable()
+            .with_stock()
+            .select_related("product", "product__manufacturer")
+            .first()
+        )
+        if (
+            scanned_batch
+            and scanned_batch.stock > 0
+            and scanned_batch.product.is_active
+        ):
+            return [_serialize_batch(scanned_batch)]
+
     products = Product.objects.filter(is_active=True).select_related("manufacturer")
     if query:
         products = products.filter(
@@ -67,6 +82,34 @@ def search_products(query: str, limit: int = 15) -> list[dict]:
     return [serialize_product(product) for product in products]
 
 
+def _serialize_batch(batch: Batch) -> dict:
+    product = (
+        Product.objects.with_available()
+        .select_related("manufacturer")
+        .get(pk=batch.product_id)
+    )
+    result = serialize_product(product)
+    result.update(
+        {
+            "batch_id": batch.pk,
+            "batch_no": batch.batch_no,
+            "expiry": batch.expiry_label,
+            "mrp": str(batch.mrp),
+            "available": batch.stock,
+        }
+    )
+    prices = {
+        "pack": batch.mrp * Decimal(product.strips_per_pack),
+        "strip": batch.mrp,
+        "piece": batch.mrp / Decimal(max(1, product.pieces_per_strip)),
+    }
+    result["units"] = [
+        {**unit, "price": str(q2(prices[unit["value"]]))}
+        for unit in product.unit_options()
+    ]
+    return result
+
+
 def serialize_product(product: Product) -> dict:
     return {
         "id": product.pk,
@@ -87,8 +130,29 @@ def serialize_product(product: Product) -> dict:
 # ---------------------------------------------------------------------------
 # Stock allocation
 # ---------------------------------------------------------------------------
-def _take_stock(product: Product, qty_pieces: int, today) -> list[tuple[Batch, int]]:
+def _take_stock(
+    product: Product, qty_pieces: int, today, batch_id=None
+) -> list[tuple[Batch, int]]:
     """Reserve ``qty_pieces`` across batches, earliest expiry first (FEFO)."""
+    if batch_id not in (None, ""):
+        try:
+            batch = Batch.objects.select_for_update().get(
+                pk=batch_id,
+                product=product,
+                expiry_date__gte=month_start(today),
+            )
+        except (Batch.DoesNotExist, ValueError, TypeError) as exc:
+            raise BillingError(
+                "The scanned batch is expired or no longer available."
+            ) from exc
+        available = batch.on_hand
+        if available < qty_pieces:
+            raise BillingError(
+                f"Not enough stock in scanned batch {batch.batch_no}: "
+                f"only {available} pieces available."
+            )
+        return [(batch, qty_pieces)]
+
     candidate_ids = list(
         Batch.objects.filter(product=product, expiry_date__gte=month_start(today))
         .annotate(stock=Coalesce(Sum("movements__qty_delta"), 0))
@@ -229,7 +293,12 @@ def create_invoice(
             )
         amount = gross - discount
 
-        allocations = _take_stock(product, qty_pieces, today)
+        allocations = _take_stock(
+            product,
+            qty_pieces,
+            today,
+            batch_id=raw.get("batch_id"),
+        )
         weights = [pieces for _, pieces in allocations]
         amounts = _split(amount, weights)
         discounts = _split(discount, weights)

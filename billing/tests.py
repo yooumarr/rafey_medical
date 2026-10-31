@@ -61,6 +61,33 @@ class BillingTestCase(TestCase):
             **kwargs,
         )
 
+    def test_billing_page_combines_history_and_counter_tabs(self):
+        self.client.force_login(self.user)
+
+        history_response = self.client.get("/billing/")
+        self.assertEqual(history_response.status_code, 200)
+        self.assertEqual(history_response.context["active_tab"], "history")
+        self.assertContains(history_response, "New bill")
+        self.assertContains(history_response, 'class="btn btn--primary btn--sm billing-history-new"')
+        self.assertContains(history_response, 'class="billing-tab__icon"')
+        self.assertContains(history_response, 'role="dialog" aria-modal="true" aria-labelledby="billing-counter-title"')
+        self.assertContains(history_response, '@click="billModalOpen = true"')
+        self.assertNotContains(history_response, "Today")
+        self.assertNotContains(history_response, "Shown below")
+        self.assertNotContains(history_response, "Bills</span>")
+        self.assertContains(history_response, 'aria-label="Search bills"')
+        self.assertContains(history_response, "All statuses")
+        self.assertNotContains(history_response, ">Clear</a>")
+
+        filtered_response = self.client.get("/billing/?tab=history&q=INV&status=final")
+        self.assertContains(filtered_response, ">Clear</a>")
+
+        counter_response = self.client.get("/billing/?tab=new")
+        self.assertEqual(counter_response.status_code, 200)
+        self.assertEqual(counter_response.context["active_tab"], "new")
+
+        self.assertEqual(self.client.get("/billing/history/").status_code, 404)
+
     def test_patient_name_is_required(self):
         self.receive()
         with self.assertRaises(BillingError) as caught:
@@ -159,6 +186,54 @@ class BillingTestCase(TestCase):
         self.assertEqual(product["units"][0]["label"], "Strip (10)")
         self.assertEqual(product["units"][0]["price"], "100.00")
 
+    def test_scanned_barcode_adds_the_exact_batch_at_its_mrp(self):
+        earlier = add_stock(
+            product=self.product,
+            batch_no="EARLY",
+            expiry_date=date(2027, 1, 1),
+            qty_pieces=100,
+            mrp=Decimal("40.00"),
+        )
+        scanned = add_stock(
+            product=self.product,
+            batch_no="SCANNED",
+            expiry_date=date(2028, 1, 1),
+            qty_pieces=100,
+            mrp=Decimal("75.00"),
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            "/billing/search/",
+            {"q": scanned.internal_code},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        result = response.json()["results"][0]
+        self.assertEqual(result["batch_id"], scanned.pk)
+        self.assertEqual(result["mrp"], "75.00")
+        self.assertEqual(result["units"][0]["price"], "75.00")
+
+        invoice = create_invoice(
+            items=[
+                {
+                    "product_id": self.product.pk,
+                    "batch_id": result["batch_id"],
+                    "sold_unit": "strip",
+                    "units_sold": 1,
+                    "unit_price": result["units"][0]["price"],
+                }
+            ],
+            user=self.user,
+            customer_name="Test Patient",
+        )
+
+        line = invoice.lines.get()
+        self.assertEqual(line.batch, scanned)
+        self.assertEqual(line.unit_price, Decimal("75.00"))
+        self.assertEqual(scanned.on_hand, 90)
+        self.assertEqual(earlier.on_hand, 100)
+
     def test_stock_is_shown_in_strips(self):
         self.assertEqual(self.product.stock_label(103), "10 strips + 3 pcs")
         self.assertEqual(self.product.stock_label(10), "1 strip")
@@ -222,7 +297,7 @@ class BillingTestCase(TestCase):
         )
 
         self.client.force_login(self.user)
-        listed = self.client.get("/billing/history/").context["invoices"][0]
+        listed = self.client.get("/billing/?tab=history").context["invoices"][0]
         self.assertEqual(listed.pk, invoice.pk)
         self.assertEqual(listed.item_count, 2)
 
@@ -239,7 +314,7 @@ class BillingTestCase(TestCase):
         self.assertEqual(invoice.lines.count(), 2)
 
         self.client.force_login(self.user)
-        listed = self.client.get("/billing/history/").context["invoices"][0]
+        listed = self.client.get("/billing/?tab=history").context["invoices"][0]
         self.assertEqual(listed.item_count, 1)
 
     def test_discount_reduces_total(self):

@@ -1,8 +1,12 @@
 
+import json
 from datetime import date
 from decimal import Decimal
+from io import BytesIO, StringIO
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import TestCase
 
 from inventory.models import StockMovement
@@ -178,3 +182,139 @@ class ProductModalTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["active_modal"], "edit")
         self.assertIn("name", response.context["edit_form"].errors)
+
+
+class JanAushadhiImportTests(TestCase):
+    records = [
+        {
+            "productId": 901,
+            "genericName": "Paracetamol Tablets IP 500 mg",
+            "groupName": "Analgesic/Antipyretic/Anti-Inflammatory",
+            "unitSize": "10's",
+            "mrp": 25.5,
+            "status": 1,
+        },
+        {
+            "productId": 902,
+            "genericName": "Cough Syrup 100 ml",
+            "groupName": "Respiratory",
+            "unitSize": "100 ml bottle",
+            "mrp": 52.75,
+            "status": 1,
+        },
+        {
+            "productId": 903,
+            "genericName": "Cotton Ear Buds",
+            "groupName": "Surgical & Medical Consumables",
+            "unitSize": "100 Ear Buds",
+            "mrp": 12,
+            "status": 1,
+        },
+        {
+            "productId": 904,
+            "genericName": "Inactive product",
+            "groupName": "Antibiotics",
+            "unitSize": "10's",
+            "mrp": 10,
+            "status": 0,
+        },
+        {
+            "productId": 905,
+            "genericName": "No listed MRP",
+            "groupName": "Antibiotics",
+            "unitSize": "10's",
+            "mrp": 0,
+            "status": 1,
+        },
+    ]
+
+    def api_response(self):
+        return BytesIO(
+            json.dumps(
+                {
+                    "responseCode": 200,
+                    "message": "record found successfully",
+                    "responseBody": {
+                        "newProductResponsesList": self.records,
+                        "pageIndex": 0,
+                        "pageSize": 20,
+                        "totalElement": 2445,
+                        "totalPages": 123,
+                        "isLastPage": True,
+                    },
+                }
+            ).encode()
+        )
+
+    def token_response(self):
+        return BytesIO(
+            json.dumps(
+                {"responseCode": 200, "responseBody": "public-guest-token"}
+            ).encode()
+        )
+
+    @patch("core.management.commands.import_janaushadhi_sample.urlopen")
+    def test_imports_indian_priced_products_and_skips_non_medicine_rows(self, urlopen):
+        urlopen.side_effect = [self.token_response(), self.api_response()]
+        output = StringIO()
+
+        call_command("import_janaushadhi_sample", limit=4, stdout=output)
+
+        products = Product.objects.filter(data_source="PMBJP Jan Aushadhi catalogue")
+        self.assertEqual(products.count(), 2)
+        tablet = products.get(source_id="901")
+        self.assertTrue(tablet.is_test_data)
+        self.assertTrue(tablet.display_name.startswith("[TEST DATA]"))
+        self.assertFalse(tablet.is_active)
+        self.assertEqual(tablet.form, Product.Form.TABLET)
+        self.assertEqual(tablet.mrp, Decimal("25.50"))
+        self.assertEqual(tablet.pieces_per_strip, 10)
+        self.assertEqual(tablet.package_description, "10's")
+        self.assertEqual(
+            tablet.manufacturer.name,
+            "PMBJP catalogue (manufacturer not listed)",
+        )
+        self.assertFalse(tablet.batches.exists())
+        self.assertIn("Government of India PMBJP", output.getvalue())
+        self.assertIn("3 unpriced or non-medicine record(s) skipped", output.getvalue())
+
+        self.client.force_login(
+            get_user_model().objects.create_user("catalog-test-user", password="test-pass")
+        )
+        response = self.client.get("/items/")
+        self.assertContains(response, "[TEST DATA] Paracetamol Tablets IP 500 mg")
+        self.assertContains(response, "PMBJP Jan Aushadhi catalogue")
+        self.assertContains(response, "25.50")
+        self.assertNotContains(response, "+ Stock")
+        details_response = self.client.get("/items/", {"details": tablet.pk})
+        self.assertContains(details_response, "Catalogue ID 901")
+        self.assertContains(details_response, "Catalogue pack size")
+        self.assertContains(details_response, "Manufacturer is not listed by the source.")
+
+        syrup = products.get(source_id="902")
+        self.assertEqual(syrup.form, Product.Form.SYRUP)
+        self.assertEqual(syrup.mrp, Decimal("52.75"))
+        self.assertEqual(syrup.pieces_per_strip, 1)
+
+    @patch("core.management.commands.import_janaushadhi_sample.urlopen")
+    def test_import_is_idempotent_and_activation_is_explicit(self, urlopen):
+        urlopen.side_effect = [
+            self.token_response(),
+            self.api_response(),
+            self.token_response(),
+            self.api_response(),
+        ]
+
+        call_command("import_janaushadhi_sample", limit=1)
+        call_command("import_janaushadhi_sample", limit=1, activate=True)
+
+        self.assertEqual(Product.objects.count(), 1)
+        self.assertTrue(Product.objects.get(source_id="901").is_active)
+
+    @patch("core.management.commands.import_janaushadhi_sample.urlopen")
+    def test_dry_run_does_not_write_products(self, urlopen):
+        urlopen.side_effect = [self.token_response(), self.api_response()]
+
+        call_command("import_janaushadhi_sample", limit=2, dry_run=True)
+
+        self.assertEqual(Product.objects.count(), 0)

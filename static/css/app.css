@@ -478,6 +478,250 @@ a:hover {
   white-space: nowrap;
 }
 
+.stock-page-head {
+  justify-content: center;
+  text-align: center;
+}
+
+.stock-page-head__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.stock-page-head__title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.stock-page-head__title .page-title {
+  margin: 0;
+}
+
+.stock-list-toolbar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stock-list-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  max-width: 100%;
+}
+
+.stock-list-search input[type="text"] {
+  flex: 0 1 260px;
+  width: 260px;
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.stock-list-search__submit {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.stock-list-card {
+  overflow: hidden;
+}
+
+.stock-list-table thead th {
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+.stock-list-table thead th:first-child {
+  border-top-left-radius: var(--radius);
+}
+
+.stock-list-table thead th:last-child {
+  border-top-right-radius: var(--radius);
+}
+
+.distributor-form {
+  max-width: 820px;
+}
+
+.order-status-filter {
+  flex: 0 0 150px;
+  width: 150px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.order-add-line {
+  margin-top: 16px;
+}
+
+.order-line-fields {
+  align-items: end;
+}
+
+.order-header-actions,
+.order-actions {
+  align-items: center;
+  margin: 0;
+}
+
+.order-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.order-actions form {
+  margin: 0;
+}
+
+.order-receive-form {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 150px;
+}
+
+.order-receive-form input {
+  width: 76px;
+  height: 30px;
+  padding: 0 7px;
+  font-size: 12px;
+}
+
+.order-stock-note {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 12px;
+}
+
+.order-notes {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+}
+
+.purchase-bill-card,
+.purchase-bill-source,
+.purchase-bill-confirm {
+  margin-top: 16px;
+}
+
+.purchase-bill-note {
+  max-width: 920px;
+  margin: 0 0 14px;
+}
+
+.purchase-bill-source__text {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.purchase-bill-line-fields {
+  align-items: end;
+}
+
+.purchase-bill-confirm__check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 14px;
+  color: var(--ink-2);
+}
+
+.purchase-bill-confirm__check input {
+  margin-top: 4px;
+}
+
+.purchase-order-bills {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 14px;
+}
+
+.purchase-label-controls {
+  max-width: 900px;
+}
+
+.purchase-label-copies {
+  width: 92px;
+  min-height: 34px;
+}
+
+.purchase-label-actions {
+  justify-content: flex-end;
+  padding: 14px;
+}
+
+.barcode-labels {
+  display: grid;
+  grid-template-columns: repeat(3, 50mm);
+  gap: 2mm;
+  width: fit-content;
+  margin: 20px auto;
+  page: barcode-labels;
+}
+
+.barcode-label {
+  box-sizing: border-box;
+  display: flex;
+  width: 50mm;
+  height: 25mm;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding: 1mm 1.5mm;
+  border: 1px dashed var(--line);
+  background: #fff;
+  color: #000;
+  font-family: Arial, sans-serif;
+}
+
+.barcode-label__name {
+  overflow: hidden;
+  font-size: 7pt;
+  font-weight: 700;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barcode-label__barcode {
+  height: 10mm;
+  text-align: center;
+}
+
+.barcode-label__barcode svg {
+  display: inline-block;
+  width: 46mm;
+  height: 10mm;
+}
+
+.barcode-label__meta {
+  overflow: hidden;
+  font-size: 5.5pt;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .card__title {
   font-size: 14px;
   font-weight: 650;
@@ -684,6 +928,89 @@ textarea:focus {
   background: var(--brand-soft);
   border-color: #99f6e4;
   color: var(--brand-dark);
+}
+
+.billing-tab__icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.modal__panel.modal__panel--billing {
+  width: min(1180px, 100%);
+}
+
+.billing-counter-intro {
+  margin: 4px 0 0;
+}
+
+.billing-modal__head {
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.billing-history-toolbar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.billing-history-search {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.billing-history-search input[type="text"],
+.billing-history-search select {
+  height: 32px;
+  min-width: 0;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.billing-history-search__query {
+  flex: 1 1 260px;
+  width: 260px;
+  padding: 0 10px;
+}
+
+.billing-history-search select {
+  flex: 0 0 140px;
+  width: 140px;
+  padding: 0 8px;
+}
+
+.billing-history-search__submit {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.billing-history-card {
+  overflow: hidden;
+}
+
+.billing-history-table thead th {
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+.billing-history-table thead th:first-child {
+  border-top-left-radius: var(--radius);
+}
+
+.billing-history-table thead th:last-child {
+  border-top-right-radius: var(--radius);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1092,6 +1419,9 @@ table.table {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
   padding: 11px 14px;
   border-radius: var(--radius-sm);
   font-size: 13.5px;
@@ -1100,8 +1430,6 @@ table.table {
 }
 
 .alerts .alert {
-  width: max-content;
-  max-width: 100%;
   box-shadow: var(--shadow);
   pointer-events: auto;
 }
@@ -1522,21 +1850,12 @@ table.table {
   position: relative;
 }
 
-.search__input {
+.search .search__input {
   height: 52px;
-  padding-left: 46px;
+  padding-left: 12px;
   font-size: 16px;
   border-radius: 12px;
   box-shadow: var(--shadow-sm);
-}
-
-.search__icon {
-  position: absolute;
-  left: 15px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--ink-3);
-  pointer-events: none;
 }
 
 .search__hint {
@@ -2215,6 +2534,25 @@ table.table {
 /* Print                                                               */
 /* ------------------------------------------------------------------ */
 @media print {
+  @page barcode-labels {
+    size: A4;
+    margin: 8mm;
+  }
+
+  body:has(.barcode-labels) .no-print {
+    display: none !important;
+  }
+
+  .barcode-labels {
+    gap: 0 2mm;
+    margin: 0;
+  }
+
+  .barcode-label {
+    border: 0;
+    break-inside: avoid;
+  }
+
   @page {
     size: A5;
     margin: 9mm;

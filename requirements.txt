@@ -1,6 +1,8 @@
 Django==6.1.2
 whitenoise==6.12.0
 python-dotenv==1.2.4
+PyMuPDF>=1.26,<2
+python-barcode>=0.15,<1
 
 # Production database driver — install on the shop server and set DATABASE_URL.
 # psycopg[binary]>=3.2

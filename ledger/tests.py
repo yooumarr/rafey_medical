@@ -486,7 +486,7 @@ class LedgerTestCase(TestCase):
 
         html = response.content.decode()
         self.assertLess(
-            html.index(f'href="/ledger/"'),
+            html.index('href="/ledger/"'),
             html.index(f'href="/ledger/{customer.pk}/customer/edit/"'),
         )
         self.assertContains(response, f"/ledger/{customer.pk}/customer/edit/")

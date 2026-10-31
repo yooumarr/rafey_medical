@@ -6,7 +6,97 @@ from django import forms
 
 from catalog.models import Product
 
-from .models import parse_expiry
+from .models import (
+    Distributor,
+    PurchaseBill,
+    PurchaseBillLine,
+    PurchaseOrder,
+    parse_expiry,
+)
+from .pdf import extract_purchase_bill_text
+
+
+class PurchaseOrderChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.order_number} · {obj.distributor.name} · {obj.get_status_display()}"
+
+
+class DistributorForm(forms.ModelForm):
+    class Meta:
+        model = Distributor
+        fields = ("name", "phone", "address")
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "field-input"}),
+            "phone": forms.TextInput(
+                attrs={"class": "field-input", "inputmode": "tel"}
+            ),
+            "address": forms.Textarea(
+                attrs={"class": "field-input", "rows": 3}
+            ),
+        }
+
+
+class PurchaseOrderForm(forms.ModelForm):
+    class Meta:
+        model = PurchaseOrder
+        fields = ("distributor", "expected_delivery_date", "notes")
+        widgets = {
+            "distributor": forms.Select(attrs={"class": "field-input"}),
+            "expected_delivery_date": forms.DateInput(
+                attrs={"class": "field-input", "type": "date"}
+            ),
+            "notes": forms.Textarea(
+                attrs={"class": "field-input", "rows": 3}
+            ),
+        }
+
+
+class PurchaseOrderLineForm(forms.Form):
+    product = forms.ModelChoiceField(
+        queryset=Product.objects.filter(is_active=True).order_by("name", "strength"),
+        label="Item",
+    )
+    quantity = forms.IntegerField(min_value=1)
+    unit = forms.ChoiceField(
+        choices=(("pack", "Pack"), ("strip", "Strip"), ("piece", "Piece"))
+    )
+    unit_cost = forms.DecimalField(
+        min_value=0,
+        max_digits=12,
+        decimal_places=2,
+        label="Cost per unit",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "field-input")
+
+    def clean(self):
+        data = super().clean()
+        product = data.get("product")
+        quantity = data.get("quantity")
+        unit = data.get("unit")
+        if product and quantity and unit:
+            try:
+                product.pieces_for(unit, quantity)
+            except ValueError:
+                self.add_error("unit", "This item does not come in that unit.")
+        return data
+
+
+class PurchaseOrderReceiveForm(forms.Form):
+    quantity = forms.IntegerField(min_value=1, label="Received now")
+
+    def __init__(self, *args, remaining_quantity: int, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["quantity"].widget.attrs.update(
+            {
+                "class": "field-input",
+                "max": remaining_quantity,
+                "placeholder": str(remaining_quantity),
+            }
+        )
 
 
 class StockEntryForm(forms.Form):
@@ -36,7 +126,11 @@ class StockEntryForm(forms.Form):
         required=False,
         label="Purchase rate per strip",
     )
-    distributor = forms.CharField(max_length=120, required=False, label="Distributor")
+    distributor = forms.ModelChoiceField(
+        queryset=Distributor.objects.order_by("name"),
+        required=False,
+        label="Distributor",
+    )
 
     def __init__(self, *args, product=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -70,3 +164,150 @@ class StockEntryForm(forms.Form):
         return self.cleaned_data["product"].pieces_for(
             self.cleaned_data["unit"], self.cleaned_data["quantity"]
         )
+
+
+class PurchaseBillCreateForm(forms.ModelForm):
+    order = PurchaseOrderChoiceField(
+        queryset=PurchaseOrder.objects.select_related("distributor").order_by(
+            "-created_at"
+        ),
+        required=False,
+        label="Related purchase order",
+    )
+
+    class Meta:
+        model = PurchaseBill
+        fields = (
+            "distributor",
+            "order",
+            "invoice_number",
+            "invoice_date",
+            "pdf",
+            "notes",
+        )
+        widgets = {
+            "distributor": forms.Select(attrs={"class": "field-input"}),
+            "order": forms.Select(attrs={"class": "field-input"}),
+            "invoice_number": forms.TextInput(attrs={"class": "field-input"}),
+            "invoice_date": forms.DateInput(
+                attrs={"class": "field-input", "type": "date"}
+            ),
+            "pdf": forms.ClearableFileInput(
+                attrs={"class": "field-input", "accept": "application/pdf,.pdf"}
+            ),
+            "notes": forms.Textarea(attrs={"class": "field-input", "rows": 3}),
+        }
+
+    def __init__(self, *args, initial_order=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.extracted_text = ""
+        if initial_order:
+            self.initial["distributor"] = initial_order.distributor_id
+            self.initial["order"] = initial_order.pk
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "field-input")
+
+    def clean_invoice_number(self):
+        invoice_number = " ".join(self.cleaned_data["invoice_number"].split()).upper()
+        if not invoice_number:
+            raise forms.ValidationError("Enter the invoice number from the bill.")
+        return invoice_number
+
+    def clean_pdf(self):
+        uploaded_file = self.cleaned_data["pdf"]
+        try:
+            self.extracted_text = extract_purchase_bill_text(uploaded_file)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+        return uploaded_file
+
+    def clean(self):
+        data = super().clean()
+        distributor = data.get("distributor")
+        order = data.get("order")
+        invoice_number = data.get("invoice_number")
+        if distributor and order and order.distributor_id != distributor.pk:
+            self.add_error("order", "Choose an order from the selected distributor.")
+        if distributor and invoice_number and PurchaseBill.objects.filter(
+            distributor=distributor,
+            invoice_number=invoice_number,
+        ).exists():
+            self.add_error(
+                "invoice_number",
+                "This distributor's invoice number has already been recorded.",
+            )
+        return data
+
+
+class PurchaseBillLineForm(forms.ModelForm):
+    quantity = forms.IntegerField(min_value=1, label="Quantity")
+    purchase_rate = forms.DecimalField(
+        min_value=0,
+        max_digits=12,
+        decimal_places=2,
+        label="Purchase rate per bill unit",
+    )
+    mrp = forms.DecimalField(
+        min_value=0,
+        max_digits=12,
+        decimal_places=2,
+        label="MRP per strip / item",
+    )
+    expiry = forms.CharField(
+        max_length=7,
+        label="Expiry (MM/YYYY)",
+        help_text="As printed on the pack.",
+    )
+
+    class Meta:
+        model = PurchaseBillLine
+        fields = (
+            "product",
+            "batch_no",
+            "quantity",
+            "unit",
+            "purchase_rate",
+            "mrp",
+            "notes",
+        )
+        widgets = {
+            "product": forms.Select(attrs={"class": "field-input"}),
+            "batch_no": forms.TextInput(attrs={"class": "field-input"}),
+            "quantity": forms.NumberInput(attrs={"class": "field-input", "min": 1}),
+            "unit": forms.Select(attrs={"class": "field-input"}),
+            "purchase_rate": forms.NumberInput(
+                attrs={"class": "field-input", "min": 0, "step": "0.01"}
+            ),
+            "mrp": forms.NumberInput(
+                attrs={"class": "field-input", "min": 0, "step": "0.01"}
+            ),
+            "notes": forms.TextInput(attrs={"class": "field-input"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["product"].queryset = Product.objects.filter(
+            is_active=True
+        ).select_related("manufacturer")
+        if self.instance and self.instance.pk:
+            self.initial["expiry"] = self.instance.expiry_date.strftime("%m/%Y")
+        for field in self.fields.values():
+            field.widget.attrs.setdefault("class", "field-input")
+
+    def clean_expiry(self):
+        try:
+            return parse_expiry(self.cleaned_data["expiry"])
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+    def clean(self):
+        data = super().clean()
+        product = data.get("product")
+        quantity = data.get("quantity")
+        unit = data.get("unit")
+        if product and quantity and unit:
+            try:
+                product.pieces_for(unit, quantity)
+            except ValueError:
+                self.add_error("unit", "This item does not come in that unit.")
+        return data

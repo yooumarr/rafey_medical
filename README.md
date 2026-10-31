@@ -25,6 +25,14 @@ Billing module (phase 1):
 * **Item master** — company, form, strength, tablets per strip, MRP per strip, reorder level.
 * **Stock** — batch entry with expiry `MM/YYYY`, MRP per strip and distributor; in-stock,
   expiring-soon and expired views.
+* **Orders and distributor bills** — track purchase orders, upload the distributor's PDF
+  invoice, link it to an order if available, and review its bill lines against the delivered
+  products. Readable PDF text is shown for reference; fields are not guessed or imported
+  automatically. Stock is added only after the checked lines are explicitly confirmed.
+  Invoice numbers are unique per distributor; uploaded PDFs are stored privately.
+* **Batch barcode stickers** — print Code 128 labels for checked batches. Scanning a label
+  at the counter selects that exact batch and its MRP. The starter print layout is 50 × 25 mm
+  labels on A4 sheets and may need adjustment for the shop's printer or label stock.
 * Dashboard with today/month sales, outstanding udhaar, reorder list and expiry warnings.
 
 Debt ledger (phase 2):
@@ -70,8 +78,9 @@ Debt ledger (phase 2):
   void the bill instead.
 * Balances are never stored: `SUM(debit) - SUM(credit)` per customer.
 
-Not built yet: purchase orders, barcode stickers, tax/GST breakup,
-reports. The GST decision is delegated to the lawyer — invoice has no tax columns yet.
+Not built yet: automatic extraction of bill-line fields, OCR for scanned PDFs, supplier
+payments, tax/GST breakup, reports. The GST decision is delegated to the lawyer — sale
+invoices have no tax columns yet.
 
 ## Quick start (Windows)
 
@@ -87,6 +96,10 @@ python -m venv .venv
 ```
 
 Open http://127.0.0.1:8000 and sign in.
+
+Distributor invoice PDFs are kept in the ignored `private_uploads/` directory and served
+only through the signed-in app. Include that directory in shop backups; it is separate
+from public media files.
 
 ### Open it from your phone (same Wi-Fi)
 
@@ -116,16 +129,32 @@ setting in the router.)
 Demo data is realistic but disposable: delete `db.sqlite3` and re-run `migrate`
 to start clean.
 
+### Import an Indian test-only product sample
+
+To populate the item master with a bounded sample from the Government of India's
+[PMBJP / Jan Aushadhi Product & MRP List](https://janaushadhi.gov.in/product-portfolio/product-mrp-list),
+run:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py import_janaushadhi_sample --limit 200
+```
+
+The importer is repeatable, records each PMBJP catalogue ID and listed pack size, and
+uses the source's listed MRP. Items are inactive by default; add `--activate` only for
+local app testing. They remain marked `[TEST DATA]`, and no batches or stock are
+created. The source does not identify product manufacturers, so imported items use an
+explicit “manufacturer not listed” placeholder rather than inventing one. This is a
+PMBJP product catalogue, not a complete catalogue of all Indian pharmacy brands.
+
 ## Tests
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-86 tests cover the rules that must never break: stock deduction, FEFO splitting,
-insufficient stock rollback, sequential numbering, no double-deduction on reprint,
-void restoring stock, expired batches being unsellable, immutable stock rows, and the
-ledger (unpaid bills posting, void reversal, advances, running balance, append-only).
+Tests cover stock deduction, FEFO splitting, purchase-bill review and posting, exact-batch
+barcode sales, insufficient-stock rollback, sequential numbering, void restoration,
+immutable stock rows, and the append-only customer ledger.
 
 ## Layout
 
@@ -133,7 +162,7 @@ ledger (unpaid bills posting, void reversal, advances, running balance, append-o
 config/        settings, URLs
 core/          shop settings, number series, dashboard, template filters
 catalog/       Manufacturer, Product (the item master)
-inventory/     Batch, StockMovement, stock services
+inventory/     Distributor, orders, purchase bills, batches, StockMovement
 billing/       Customer, Invoice, InvoiceLine, billing services
 ledger/        LedgerEntry (append-only debt book), advances, statements
 templates/     base layout (left nav + centred brand), pages

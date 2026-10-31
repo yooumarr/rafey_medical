@@ -5,33 +5,88 @@
 {% block breadcrumb %}Stock{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <div>
-    <h1 class="page-title">Stock</h1>
-    <p class="page-sub">Batch-wise stock, counted in strips and loose pieces. Earliest expiry first.</p>
+<div x-data="{ activeModal: '{{ active_modal|default:'' }}' }" @keydown.escape.window="activeModal = ''">
+<div class="page-head stock-page-head">
+  <div class="stock-page-head__content">
+    <div class="stock-page-head__title">
+      <h1 class="page-title">Stock</h1>
+    </div>
   </div>
-  <a class="btn btn--primary" href="{% url 'inventory:stock_entry' %}">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-    Add stock
-  </a>
 </div>
 
-<div class="card">
-  <div class="card__head" style="flex-wrap:wrap;gap:12px;">
-    <div class="tabs">
-      <a class="tab {% if tab == 'in_stock' %}is-active{% endif %}" href="?tab=in_stock{% if query %}&q={{ query }}{% endif %}">In stock</a>
-      <a class="tab {% if tab == 'expiring' %}is-active{% endif %}" href="?tab=expiring{% if query %}&q={{ query }}{% endif %}">Expiring soon</a>
-      <a class="tab {% if tab == 'expired' %}is-active{% endif %}" href="?tab=expired{% if query %}&q={{ query }}{% endif %}">Expired</a>
-    </div>
-    <form method="get" class="inline-actions" style="margin:0;">
+<div class="stock-list-toolbar">
+  <div class="tabs" aria-label="Stock status filters">
+    <a class="tab {% if tab == 'in_stock' %}is-active{% endif %}" href="?tab=in_stock{% if query %}&amp;q={{ query|urlencode }}{% endif %}&amp;sort={{ sort }}">In stock</a>
+    <a class="tab {% if tab == 'expiring' %}is-active{% endif %}" href="?tab=expiring{% if query %}&amp;q={{ query|urlencode }}{% endif %}&amp;sort={{ sort }}">Expiring soon</a>
+    <a class="tab {% if tab == 'expired' %}is-active{% endif %}" href="?tab=expired{% if query %}&amp;q={{ query|urlencode }}{% endif %}&amp;sort={{ sort }}">Expired</a>
+  </div>
+  <form method="get" class="stock-list-search">
       <input type="hidden" name="tab" value="{{ tab }}">
-      <input type="text" name="q" value="{{ query }}" placeholder="Item, batch or code…" style="width:230px;">
-      <button class="btn btn--ghost btn--sm" type="submit">Search</button>
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <input type="text" name="q" value="{{ query }}" placeholder="Item, batch or code…" aria-label="Search stock">
+      <button class="btn btn--primary btn--sm stock-list-search__submit" type="submit" aria-label="Search stock" title="Search">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-4-4"></path>
+        </svg>
+      </button>
+  </form>
+  <a class="btn btn--ghost btn--sm stock-list-sort" href="?tab={{ tab }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}&amp;sort={% if sort == 'name_asc' %}name_desc{% else %}name_asc{% endif %}" aria-label="Sort items {% if sort == 'name_asc' %}Z to A{% else %}A to Z{% endif %}" title="Sort items {% if sort == 'name_asc' %}Z to A{% else %}A to Z{% endif %}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M8 4v16m0 0-3-3m3 3 3-3M16 20V4m0 0-3 3m3-3 3 3"></path>
+    </svg>
+    Name {% if sort == 'name_asc' %}A–Z{% else %}Z–A{% endif %}
+  </a>
+  <button class="btn btn--primary btn--sm stock-list-add" type="button" @click="activeModal = 'stock'">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    Add stock
+  </button>
+</div>
+<div class="modal" x-show="activeModal === 'stock'" x-cloak>
+  <div class="modal__scrim" @click="activeModal = ''"></div>
+  <div class="modal__panel modal__panel--wide stock-entry-modal" role="dialog" aria-modal="true" aria-labelledby="stock-entry-title">
+    <div class="modal__head">
+      <h2 class="modal__title" id="stock-entry-title">Add stock</h2>
+      <button class="modal__close" type="button" @click="activeModal = ''" aria-label="Close add stock">&times;</button>
+    </div>
+    <form method="post" action="{% url 'inventory:stock_entry' %}?modal=1&amp;source=stock">
+      {% csrf_token %}
+      <input type="hidden" name="modal" value="1">
+      <input type="hidden" name="source" value="stock">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <input type="hidden" name="q" value="{{ query }}">
+      {% if stock_form.non_field_errors %}
+        <div class="alert alert--error">{{ stock_form.non_field_errors }}</div>
+      {% endif %}
+      <div class="form-grid">
+        <div class="field span-2">
+          <label for="{{ stock_form.product.id_for_label }}">{{ stock_form.product.label }} <span style="color:var(--danger);">*</span></label>
+          {{ stock_form.product }}
+          {% for error in stock_form.product.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+        {% include "partials/field.html" with field=stock_form.batch_no %}
+        {% include "partials/field.html" with field=stock_form.expiry %}
+        {% include "partials/field.html" with field=stock_form.quantity %}
+        {% include "partials/field.html" with field=stock_form.unit %}
+        {% include "partials/field.html" with field=stock_form.mrp %}
+        {% include "partials/field.html" with field=stock_form.purchase_rate %}
+        <div class="field span-2">
+          <label for="{{ stock_form.distributor.id_for_label }}">{{ stock_form.distributor.label }}</label>
+          {{ stock_form.distributor }}
+          {% for error in stock_form.distributor.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+      <div class="modal__actions">
+        <button class="btn btn--ghost" type="button" @click="activeModal = ''">Cancel</button>
+        <button class="btn btn--primary" type="submit">Add stock</button>
+      </div>
     </form>
   </div>
-
+</div>
+<div class="card stock-list-card">
   <div class="table-wrap">
-    <table class="table">
+    <table class="table stock-list-table">
       <thead>
         <tr>
           <th>Item</th>
@@ -61,7 +116,13 @@
             </td>
             <td class="num"><strong>{{ batch.stock|stock:batch.product }}</strong></td>
             <td class="num">{{ batch.mrp|money }}</td>
-            <td class="small">{{ batch.distributor|default:"—" }}</td>
+            <td class="small">
+              {% if batch.distributor_id %}
+                <a href="{% url 'inventory:distributor_detail' batch.distributor_id %}">{{ batch.distributor.name }}</a>
+              {% else %}
+                —
+              {% endif %}
+            </td>
             <td class="num small muted">{{ batch.received_at|date:"j M Y" }}</td>
           </tr>
         {% empty %}
@@ -84,5 +145,6 @@
       <span class="small"><strong>{{ total_pieces }}</strong> pieces in view</span>
     </div>
   {% endif %}
+</div>
 </div>
 {% endblock %}

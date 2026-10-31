@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Barcode stickers · {{ bill.invoice_number }} · Rafey Medical{% endblock %}
+{% block breadcrumb %}Barcode stickers{% endblock %}
+
+{% block content %}
+<div class="no-print">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Barcode stickers</h1>
+      <p class="page-sub">{{ bill.distributor.name }} · Invoice {{ bill.invoice_number }}</p>
+    </div>
+    <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_detail' bill.pk %}">Back to bill</a>
+  </div>
+  <div class="alert alert--info purchase-bill-note">
+    Each Code 128 barcode identifies one checked product batch. Copies are suggested from each invoice line's quantity; set them to the number of sellable packages you are labeling. The initial print layout uses 50 × 25 mm labels on A4 sheets and can be adjusted when you know your sticker stock or printer.
+  </div>
+  {% if total_error %}<div class="alert alert--error">{{ total_error }}</div>{% endif %}
+  <form method="post" class="card purchase-label-controls">
+    {% csrf_token %}
+    <div class="table-wrap">
+      <table class="table stock-list-table">
+        <thead><tr><th>Product / batch</th><th>Expiry</th><th>Barcode</th><th>Copies</th><th>Error</th></tr></thead>
+        <tbody>
+          {% for row in label_rows %}
+            {% with line=row.line %}
+            <tr>
+              <td>{{ line.product.display_name }}<div class="small muted">{{ line.batch_no }}</div></td>
+              <td>{{ line.expiry_date|date:"m/Y" }}</td>
+              <td>{{ line.batch.internal_code }}</td>
+              <td><input class="field-input purchase-label-copies" type="number" name="copies_{{ line.pk }}" min="1" max="500" value="{{ row.copies }}" aria-label="Sticker copies for {{ line.product.display_name }} {{ line.batch_no }}"></td>
+              <td class="field__error">{{ row.error }}</td>
+            </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="inline-actions purchase-label-actions">
+      <button class="btn btn--primary" type="submit">Prepare stickers</button>
+      {% if labels %}<button class="btn btn--ghost" type="button" onclick="window.print()">Print stickers</button>{% endif %}
+    </div>
+  </form>
+</div>
+
+{% if labels %}
+  <div class="barcode-labels">
+    {% for label in labels %}
+      <div class="barcode-label">
+        <div class="barcode-label__name">{{ label.line.product.display_name|truncatechars:34 }}</div>
+        <div class="barcode-label__barcode">{{ label.svg|safe }}</div>
+        <div class="barcode-label__meta">B.{{ label.line.batch_no }} · EXP {{ label.line.expiry_date|date:"m/y" }}</div>
+        <div class="barcode-label__meta">MRP ₹{{ label.line.mrp|floatformat:2 }} · {{ label.line.batch.internal_code }}</div>
+        <div class="barcode-label__meta">{{ shop.shop_name }} · {{ label.line.batch.distributor.name|default:bill.distributor.name }}</div>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

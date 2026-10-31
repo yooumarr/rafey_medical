@@ -3,18 +3,37 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 from catalog.models import Product
 
-from .models import Batch, StockMovement, month_start
+from .models import (
+    Batch,
+    Distributor,
+    PurchaseBill,
+    PurchaseBillLine,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    StockMovement,
+    month_start,
+)
 
 
 class StockError(Exception):
     """Raised when a stock operation would break an invariant."""
+
+
+class PurchaseOrderError(Exception):
+    """Raised when a purchase-order transition is invalid."""
+
+
+class PurchaseBillError(Exception):
+    """Raised when a purchase-bill transition is invalid."""
 
 
 def available_pieces(product: Product, on: date | None = None) -> int:
@@ -28,6 +47,98 @@ def available_pieces(product: Product, on: date | None = None) -> int:
 
 
 @transaction.atomic
+def add_purchase_order_line(
+    *,
+    order: PurchaseOrder,
+    product: Product,
+    quantity: int,
+    unit: str,
+    unit_cost,
+) -> PurchaseOrderLine:
+    order = PurchaseOrder.objects.select_for_update().get(pk=order.pk)
+    if order.status != PurchaseOrder.Status.DRAFT:
+        raise PurchaseOrderError("Items can only be added to a draft order.")
+    try:
+        product.pieces_for(unit, quantity)
+    except ValueError as exc:
+        raise PurchaseOrderError("This item does not come in that unit.") from exc
+    if order.lines.filter(product=product).exists():
+        raise PurchaseOrderError("This item is already on the order.")
+    return PurchaseOrderLine.objects.create(
+        order=order,
+        product=product,
+        quantity=quantity,
+        unit=unit,
+        unit_cost=unit_cost,
+    )
+
+
+@transaction.atomic
+def remove_purchase_order_line(*, order: PurchaseOrder, line_id: int) -> None:
+    order = PurchaseOrder.objects.select_for_update().get(pk=order.pk)
+    if order.status != PurchaseOrder.Status.DRAFT:
+        raise PurchaseOrderError("Items can only be removed from a draft order.")
+    line = PurchaseOrderLine.objects.select_for_update().get(
+        pk=line_id, order=order
+    )
+    line.delete()
+
+
+@transaction.atomic
+def place_purchase_order(order: PurchaseOrder) -> PurchaseOrder:
+    order = PurchaseOrder.objects.select_for_update().get(pk=order.pk)
+    if order.status != PurchaseOrder.Status.DRAFT:
+        raise PurchaseOrderError("Only draft orders can be placed.")
+    if not order.lines.exists():
+        raise PurchaseOrderError("Add at least one item before placing the order.")
+    order.status = PurchaseOrder.Status.ORDERED
+    order.save(update_fields=["status", "updated_at"])
+    return order
+
+
+@transaction.atomic
+def receive_purchase_order_line(
+    *, line: PurchaseOrderLine, quantity: int
+) -> PurchaseOrderLine:
+    order = PurchaseOrder.objects.select_for_update().get(pk=line.order_id)
+    line = PurchaseOrderLine.objects.select_for_update().get(
+        pk=line.pk, order=order
+    )
+    if order.status not in {
+        PurchaseOrder.Status.ORDERED,
+        PurchaseOrder.Status.PARTIAL,
+    }:
+        raise PurchaseOrderError("This order is not accepting deliveries.")
+    if quantity <= 0 or quantity > line.remaining_quantity:
+        raise PurchaseOrderError(
+            f"Enter a quantity from 1 to {line.remaining_quantity}."
+        )
+    line.received_quantity += quantity
+    line.save(update_fields=["received_quantity"])
+    all_received = not order.lines.filter(received_quantity__lt=F("quantity")).exists()
+    order.status = (
+        PurchaseOrder.Status.RECEIVED
+        if all_received
+        else PurchaseOrder.Status.PARTIAL
+    )
+    order.save(update_fields=["status", "updated_at"])
+    return line
+
+
+@transaction.atomic
+def cancel_purchase_order(order: PurchaseOrder) -> PurchaseOrder:
+    order = PurchaseOrder.objects.select_for_update().get(pk=order.pk)
+    if order.status in {
+        PurchaseOrder.Status.RECEIVED,
+        PurchaseOrder.Status.CANCELLED,
+    }:
+        raise PurchaseOrderError("This order can no longer be cancelled.")
+    order.status = PurchaseOrder.Status.CANCELLED
+    order.save(update_fields=["status", "updated_at"])
+    return order
+
+
+@transaction.atomic
 def add_stock(
     *,
     product: Product,
@@ -36,7 +147,7 @@ def add_stock(
     qty_pieces: int,
     mrp,
     purchase_rate=None,
-    distributor: str = "",
+    distributor: str | Distributor = "",
     user=None,
     reference: str = "",
     note: str = "",
@@ -52,6 +163,13 @@ def add_stock(
         raise StockError("MRP cannot be negative.")
 
     expiry_date = expiry_date.replace(day=1)
+    if isinstance(distributor, str):
+        distributor_name = distributor.strip()
+        distributor = (
+            Distributor.objects.get_or_create(name=distributor_name)[0]
+            if distributor_name
+            else None
+        )
 
     batch, created = Batch.objects.select_for_update().get_or_create(
         product=product,
@@ -71,7 +189,7 @@ def add_stock(
         if purchase_rate is not None:
             batch.purchase_rate = purchase_rate
             changed.append("purchase_rate")
-        if distributor and batch.distributor != distributor:
+        if distributor and batch.distributor_id != distributor.pk:
             batch.distributor = distributor
             changed.append("distributor")
         if changed:
@@ -86,6 +204,89 @@ def add_stock(
         created_by=user,
     )
     return batch
+
+
+@transaction.atomic
+def save_purchase_bill_line(
+    *,
+    bill: PurchaseBill,
+    data: dict,
+    line: PurchaseBillLine | None = None,
+) -> PurchaseBillLine:
+    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
+    if bill.status != PurchaseBill.Status.DRAFT:
+        raise PurchaseBillError("Only draft bills can be changed.")
+    if line is not None:
+        line = PurchaseBillLine.objects.select_for_update().get(
+            pk=line.pk, bill=bill
+        )
+    else:
+        line = PurchaseBillLine(bill=bill)
+
+    line.product = data["product"]
+    line.batch_no = data["batch_no"].strip()
+    line.expiry_date = data["expiry"]
+    line.quantity = data["quantity"]
+    line.unit = data["unit"]
+    line.purchase_rate = data["purchase_rate"]
+    line.mrp = data["mrp"]
+    line.notes = data.get("notes", "").strip()
+    line.save()
+    return line
+
+
+@transaction.atomic
+def remove_purchase_bill_line(
+    *, bill: PurchaseBill, line_id: int
+) -> None:
+    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
+    if bill.status != PurchaseBill.Status.DRAFT:
+        raise PurchaseBillError("Only draft bills can be changed.")
+    line = PurchaseBillLine.objects.select_for_update().get(
+        pk=line_id, bill=bill
+    )
+    line.delete()
+
+
+@transaction.atomic
+def post_purchase_bill(
+    *, bill: PurchaseBill, user, confirmed: bool
+) -> PurchaseBill:
+    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
+    if bill.status != PurchaseBill.Status.DRAFT:
+        raise PurchaseBillError("This bill has already been added to stock.")
+    if not confirmed:
+        raise PurchaseBillError("Confirm the bill checks before adding stock.")
+    lines = list(
+        bill.lines.select_for_update().select_related("product").order_by("pk")
+    )
+    if not lines:
+        raise PurchaseBillError("Add and check at least one bill line first.")
+
+    for line in lines:
+        pieces_per_unit = line.product.pieces_for(line.unit, 1)
+        purchase_rate_per_pack = line.purchase_rate * Decimal(
+            line.product.pieces_per_pack
+        ) / Decimal(pieces_per_unit)
+        batch = add_stock(
+            product=line.product,
+            batch_no=line.batch_no,
+            expiry_date=line.expiry_date,
+            qty_pieces=line.quantity_pieces,
+            mrp=line.mrp,
+            purchase_rate=purchase_rate_per_pack,
+            distributor=bill.distributor,
+            user=user,
+            reference=bill.bill_number,
+            note=f"Invoice {bill.invoice_number}: {line.notes}".strip()[:200],
+        )
+        line.batch = batch
+        line.save(update_fields=["batch"])
+
+    bill.status = PurchaseBill.Status.POSTED
+    bill.posted_at = timezone.now()
+    bill.save(update_fields=["status", "posted_at"])
+    return bill
 
 
 @transaction.atomic

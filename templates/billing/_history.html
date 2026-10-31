@@ -1,50 +1,35 @@
-{% extends "base.html" %}
 {% load ui %}
 
-{% block title %}Bill history · Rafey Medical{% endblock %}
-{% block breadcrumb %}Bill history{% endblock %}
-
-{% block content %}
-<div class="page-head">
-  <div>
-    <h1 class="page-title">Bill history</h1>
-    <p class="page-sub">Every completed sale, with or without a printed copy.</p>
-  </div>
-  <a class="btn btn--primary" href="{% url 'billing:new' %}">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+<div class="billing-history-toolbar">
+  <form method="get" class="billing-history-search">
+    <input type="hidden" name="tab" value="history">
+    <input class="billing-history-search__query" type="text" name="q" value="{{ query }}" placeholder="Bill no., customer, phone…" aria-label="Search bills">
+    <select name="status" aria-label="Filter bills by status">
+      <option value="">All statuses</option>
+      <option value="final" {% if status == "final" %}selected{% endif %}>Finalised</option>
+      <option value="void" {% if status == "void" %}selected{% endif %}>Voided</option>
+    </select>
+    <button class="btn btn--primary btn--sm billing-history-search__submit" type="submit" aria-label="Search bills" title="Search">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="m20 20-4-4"></path>
+      </svg>
+    </button>
+    {% if query or status %}
+      <a class="btn btn--ghost btn--sm billing-history-search__clear" href="{% url 'billing:new' %}?tab=history">Clear</a>
+    {% endif %}
+  </form>
+  <button class="btn btn--primary btn--sm billing-history-new" type="button" @click="billModalOpen = true">
+    <svg class="billing-tab__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14"></path>
+    </svg>
     New bill
-  </a>
+  </button>
 </div>
 
-<div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-  <div class="stat">
-    <div class="stat__label">Today</div>
-    <div class="stat__value">{{ today_total|money }}</div>
-    <div class="stat__meta">{{ today|date:"j M Y" }}</div>
-  </div>
-  <div class="stat">
-    <div class="stat__label">Shown below</div>
-    <div class="stat__value">{{ invoices|length }}</div>
-    <div class="stat__meta">Most recent first, up to 100</div>
-  </div>
-</div>
-
-<div class="card">
-  <div class="card__head">
-    <span class="card__title">Bills</span>
-    <form method="get" class="inline-actions" style="margin:0;">
-      <input type="text" name="q" value="{{ query }}" placeholder="Bill no., customer, phone…" style="width:240px;">
-      <select name="status" style="width:140px;">
-        <option value="">All statuses</option>
-        <option value="final" {% if status == "final" %}selected{% endif %}>Finalised</option>
-        <option value="void" {% if status == "void" %}selected{% endif %}>Voided</option>
-      </select>
-      <button class="btn btn--ghost btn--sm" type="submit">Search</button>
-    </form>
-  </div>
-
+<div class="card billing-history-card">
   <div class="table-wrap">
-    <table class="table">
+    <table class="table billing-history-table">
       <thead>
         <tr>
           <th>Bill</th>
@@ -104,4 +89,3 @@
     </table>
   </div>
 </div>
-{% endblock %}
