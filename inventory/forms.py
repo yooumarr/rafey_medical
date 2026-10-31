@@ -180,11 +180,6 @@ class StockEntryForm(forms.Form):
                 "on the Bills / receive page, then enter the stock here."
             )
         bill = bills.first()
-        if bill.status != PurchaseBill.Status.DRAFT:
-            raise forms.ValidationError(
-                f"Bill {bill.bill_number} ({bill.distributor.name}) for this "
-                "invoice has already been added to stock."
-            )
         self.bill = bill
         return normalized
 
