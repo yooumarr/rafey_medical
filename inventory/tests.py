@@ -758,6 +758,41 @@ class StockEntryModalTests(TestCase):
         )
         self.assertEqual(tablet.stock_label(25), "2 strips + 5 pcs")
 
+    def test_posting_rejects_lines_whose_unit_does_not_match_the_item(self):
+        distributor = Distributor.objects.create(name="Mismatch Supplier")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor, invoice_number="MISMATCH-1"
+        )
+        mismatched = Product.objects.create(
+            name="Strip Medicine",
+            manufacturer=Manufacturer.objects.get_or_create(name="Mismatch Pharma")[0],
+            pieces_per_strip=10,
+            strips_per_pack=1,
+            mrp=Decimal("25.00"),
+        )
+        PurchaseBillLine.objects.create(
+            bill=bill,
+            product=mismatched,  # pack is not a sellable unit here
+            batch_no="B1",
+            expiry_date=date(2028, 3, 1),
+            quantity=2,
+            unit="pack",
+            purchase_rate=Decimal("10.00"),
+            mrp=Decimal("25.00"),
+        )
+
+        posted = self.client.post(
+            f"/stock/bills/{bill.pk}/", {"action": "post", "confirmed": "yes"}, follow=True
+        )
+
+        self.assertEqual(Batch.objects.count(), 0)
+        self.assertContains(
+            posted,
+            "Strip Medicine: the unit Pack does not match how this item is packed",
+        )
+        bill.refresh_from_db()
+        self.assertEqual(bill.status, PurchaseBill.Status.DRAFT)
+
     def test_draft_bill_can_be_cancelled_and_removed(self):
         distributor = Distributor.objects.create(name="Cancel Supplier")
         bill = PurchaseBill.objects.create(
