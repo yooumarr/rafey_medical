@@ -154,12 +154,18 @@ def add_stock(
     mrp,
     purchase_rate=None,
     distributor: str | Distributor = "",
+    distributor_invoice: str = "",
     user=None,
     reference: str = "",
     note: str = "",
     reason: str = StockMovement.Reason.GRN,
 ) -> Batch:
-    """Create (or top up) a batch and record the matching stock movement."""
+    """Create (or top up) a batch and record the matching stock movement.
+
+    The batch key includes the distributor's invoice number: the same
+    batch number can arrive from several distributors, and each arrival
+    stays its own batch row.
+    """
     batch_no = (batch_no or "").strip()
     if not batch_no:
         raise StockError("Batch number is required.")
@@ -176,11 +182,13 @@ def add_stock(
             if distributor_name
             else None
         )
+    distributor_invoice = " ".join(distributor_invoice.split())[:80]
 
     batch, created = Batch.objects.select_for_update().get_or_create(
         product=product,
         batch_no=batch_no,
         expiry_date=expiry_date,
+        distributor_invoice=distributor_invoice,
         defaults={
             "mrp": mrp,
             "purchase_rate": purchase_rate,
@@ -198,6 +206,9 @@ def add_stock(
         if distributor and batch.distributor_id != distributor.pk:
             batch.distributor = distributor
             changed.append("distributor")
+        if distributor_invoice and batch.distributor_invoice != distributor_invoice:
+            batch.distributor_invoice = distributor_invoice
+            changed.append("distributor_invoice")
         if changed:
             batch.save(update_fields=changed)
 
@@ -364,6 +375,7 @@ def post_purchase_bill(
             mrp=line.mrp,
             purchase_rate=purchase_rate_per_pack,
             distributor=bill.distributor,
+            distributor_invoice=bill.invoice_number,
             user=user,
             reference=bill.bill_number,
             note=f"Invoice {bill.invoice_number}: {line.notes}".strip()[:200],

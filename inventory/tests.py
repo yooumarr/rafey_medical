@@ -503,6 +503,11 @@ class StockEntryModalTests(TestCase):
         self.assertIsNotNone(bill.posted_at)
         self.assertEqual(line.batch.on_hand, 12)
         self.assertEqual(line.batch.purchase_rate, Decimal("18.50"))
+        self.assertEqual(line.batch.distributor_invoice, "INV-2026-01")
+        self.assertEqual(
+            PurchaseBill.objects.get(pk=bill.pk).invoice_number,
+            line.batch.distributor_invoice,
+        )
         movement = StockMovement.objects.get(batch=line.batch)
         self.assertEqual(movement.reference, bill.bill_number)
         self.assertEqual(movement.created_by.username, "stock-staff")
@@ -835,6 +840,47 @@ class StockEntryModalTests(TestCase):
             pieces_per_strip=10, strips_per_pack=10, form=Product.Form.TABLET
         )
         self.assertEqual(box.size_label, "10 tablets")
+
+    def test_same_batch_number_from_two_invoices_stays_two_batches(self):
+        distributor = Distributor.objects.create(name="Twin Supplier")
+        for invoice, qty in (("INV-A", 10), ("INV-B", 5)):
+            add_stock(
+                product=self.product,
+                batch_no="SAME-LOT",
+                expiry_date=date(2028, 3, 1),
+                qty_pieces=qty,
+                mrp=Decimal("25.00"),
+                distributor=distributor,
+                distributor_invoice=invoice,
+            )
+
+        batches = Batch.objects.filter(batch_no="SAME-LOT").order_by("pk")
+        self.assertEqual(batches.count(), 2)
+        self.assertEqual(
+            [b.distributor_invoice for b in batches], ["INV-A", "INV-B"]
+        )
+        self.assertEqual(batches[0].on_hand, 10)
+        self.assertEqual(batches[1].on_hand, 5)
+
+        # The same invoice again tops its own batch up.
+        add_stock(
+            product=self.product,
+            batch_no="SAME-LOT",
+            expiry_date=date(2028, 3, 1),
+            qty_pieces=2,
+            mrp=Decimal("25.00"),
+            distributor=distributor,
+            distributor_invoice="INV-A",
+        )
+        batches = Batch.objects.filter(batch_no="SAME-LOT").order_by("pk")
+        self.assertEqual(batches.count(), 2)
+        self.assertEqual(batches[0].on_hand, 12)
+
+        # The stock table identifies each batch by its distributor invoice.
+        response = self.client.get("/stock/")
+        self.assertContains(response, "Distributor invoice")
+        self.assertContains(response, "INV-A")
+        self.assertContains(response, "INV-B")
 
     def test_posting_rejects_lines_whose_unit_does_not_match_the_item(self):
         distributor = Distributor.objects.create(name="Mismatch Supplier")
