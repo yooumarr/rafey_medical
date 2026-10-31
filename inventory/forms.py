@@ -15,6 +15,20 @@ from .models import (
 )
 from .pdf import extract_purchase_bill_text
 
+ACCEPTED_FILE_TYPES = ",".join(
+    (
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+        "text/csv",
+        ".csv",
+        ".xls",
+        ".xlsx",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+)
+
 
 class PurchaseOrderChoiceField(forms.ModelChoiceField):
     def label_from_instance(self, obj):
@@ -199,14 +213,14 @@ class PurchaseBillCreateForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         pdf_field = self.fields["pdf"]
         pdf_field.required = False
-        pdf_field.label = "Bill file (PDF or photo)"
+        pdf_field.label = "Bill file (PDF, photo, CSV or Excel)"
         pdf_field.help_text = (
             "Optional now; you can attach or replace the file from the bill page."
         )
         pdf_field.widget = forms.ClearableFileInput(
             attrs={
                 "class": "field-input",
-                "accept": "application/pdf,image/jpeg,image/png",
+                "accept": ACCEPTED_FILE_TYPES,
             }
         )
         self.extracted_text = ""
@@ -252,7 +266,7 @@ class PurchaseBillCreateForm(forms.ModelForm):
 
 
 class PurchaseBillFileForm(forms.ModelForm):
-    """Attach or replace the scanned bill file (PDF or photo) on a draft bill."""
+    """Attach or replace the distributor's bill file on a draft bill."""
 
     class Meta:
         model = PurchaseBill
@@ -264,7 +278,7 @@ class PurchaseBillFileForm(forms.ModelForm):
         pdf_field.widget = forms.ClearableFileInput(
             attrs={
                 "class": "field-input",
-                "accept": "application/pdf,image/jpeg,image/png",
+                "accept": ACCEPTED_FILE_TYPES,
             }
         )
 

@@ -1,8 +1,10 @@
 
+import io
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import openpyxl
 import pymupdf
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -560,7 +562,8 @@ class StockEntryModalTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(
-            response, "Upload the bill as a PDF or photo (JPG/PNG)."
+            response,
+            "The file does not look like a PDF, photo (JPG/PNG), CSV or Excel file.",
         )
         self.assertEqual(PurchaseBill.objects.count(), 0)
 
@@ -588,6 +591,57 @@ class StockEntryModalTests(TestCase):
         file_response = self.client.get(f"/stock/bills/{bill.pk}/pdf/")
         self.assertEqual(file_response["Content-Type"], "image/jpeg")
         file_response.close()
+
+    def test_purchase_bill_csv_rows_are_extracted_for_review(self):
+        csv_bytes = (
+            "Item,Batch,Expiry,Qty,Free,Rate,MRP\r\n"
+            "Amoxyclav 625,AB-12,05/2027,10,2,132.50,189.00\r\n"
+        ).encode("cp1252")
+        response = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": Distributor.objects.create(name="CSV Supplier").pk,
+                "invoice_number": "CSV-1",
+                "pdf": SimpleUploadedFile(
+                    "bill.csv", csv_bytes, content_type="text/csv"
+                ),
+            },
+        )
+
+        bill = PurchaseBill.objects.get(invoice_number="CSV-1")
+        self.assertRedirects(response, f"/stock/bills/{bill.pk}/")
+        self.assertIn("Item | Batch | Expiry | Qty | Free | Rate | MRP", bill.extracted_text)
+        self.assertIn("Amoxyclav 625 | AB-12 | 05/2027 | 10 | 2 | 132.50 | 189.00", bill.extracted_text)
+        self.assertEqual(Path(bill.pdf.name).suffix, ".csv")
+        file_response = self.client.get(f"/stock/bills/{bill.pk}/pdf/")
+        self.assertEqual(file_response["Content-Type"], "text/csv")
+        file_response.close()
+
+    def test_purchase_bill_xlsx_rows_are_extracted_for_review(self):
+        buffer = io.BytesIO()
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet.append(["Item", "Batch", "Qty", "MRP"])
+        sheet.append(["Cetzine 10 mg", "ZN-07", 50, "45.50"])
+        workbook.save(buffer)
+        response = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": Distributor.objects.create(name="XLSX Supplier").pk,
+                "invoice_number": "XLSX-1",
+                "pdf": SimpleUploadedFile(
+                    "bill.xlsx",
+                    buffer.getvalue(),
+                    content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ),
+            },
+        )
+
+        bill = PurchaseBill.objects.get(invoice_number="XLSX-1")
+        self.assertRedirects(response, f"/stock/bills/{bill.pk}/")
+        self.assertIn("Item | Batch | Qty | MRP", bill.extracted_text)
+        self.assertIn("Cetzine 10 mg | ZN-07 | 50 | 45.50", bill.extracted_text)
+        self.assertEqual(Path(bill.pdf.name).suffix, ".xlsx")
 
     def test_purchase_bill_can_be_saved_without_a_file(self):
         response = self.client.post(

@@ -504,6 +504,9 @@ def purchase_bill_pdf(request, pk: int):
         ".jpg": "image/jpeg",
         ".jpeg": "image/jpeg",
         ".png": "image/png",
+        ".csv": "text/csv",
+        ".xls": "application/vnd.ms-excel",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }.get(suffix, "application/pdf")
     return FileResponse(
         bill.pdf.open("rb"),
