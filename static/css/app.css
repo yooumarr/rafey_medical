@@ -653,6 +653,11 @@ a:hover {
   align-items: end;
 }
 
+.purchase-bill-table-actions {
+  padding-top: 0;
+  border-top: 1px solid var(--line);
+}
+
 .purchase-bill-confirm__check {
   display: flex;
   gap: 10px;

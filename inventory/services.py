@@ -10,8 +10,14 @@ from django.db.models import F, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from catalog.models import Product
+from catalog.models import Manufacturer, Product
 
+from .bill_import import (
+    SuggestedLine,
+    SuggestionResult,
+    read_tabular_rows,
+    suggest_lines,
+)
 from .models import (
     Batch,
     Distributor,
@@ -246,6 +252,65 @@ def remove_purchase_bill_line(
         pk=line_id, bill=bill
     )
     line.delete()
+
+
+def get_or_create_product_for_line(
+    suggestion: SuggestedLine,
+) -> tuple[Product, bool]:
+    """An item already in the master is used as-is; a new one is created."""
+    product = (
+        Product.objects.select_related("manufacturer")
+        .filter(name__iexact=suggestion.product_name)
+        .first()
+    )
+    if product is not None:
+        return product, False
+
+    manufacturer, _ = Manufacturer.objects.get_or_create(
+        name=suggestion.manufacturer_name or "Unknown company"
+    )
+    product = Product.objects.create(
+        name=suggestion.product_name,
+        manufacturer=manufacturer,
+        pieces_per_strip=suggestion.pieces_per_strip,
+        strips_per_pack=suggestion.strips_per_pack,
+        mrp=suggestion.mrp,
+        is_active=True,
+    )
+    return product, True
+
+
+@transaction.atomic
+def import_purchase_bill_lines(
+    *, bill: PurchaseBill, uploaded_file
+) -> SuggestionResult | None:
+    """Seed draft lines from a structured bill file. None when not importable."""
+    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
+    if bill.status != PurchaseBill.Status.DRAFT:
+        raise PurchaseBillError("Only draft bills can import file lines.")
+
+    result = suggest_lines(read_tabular_rows(uploaded_file))
+    if result is None:
+        return None
+
+    for suggestion in result.lines:
+        product, was_created = get_or_create_product_for_line(suggestion)
+        if was_created:
+            result.items_created += 1
+        # The shop orders medicines in strips; bottles/tubes/creams as one unit.
+        unit = "strip" if product.pieces_per_strip > 1 else "pack"
+        PurchaseBillLine.objects.create(
+            bill=bill,
+            product=product,
+            batch_no=suggestion.batch_no,
+            expiry_date=suggestion.expiry_date,
+            quantity=suggestion.quantity,
+            unit=unit,
+            purchase_rate=suggestion.rate,
+            mrp=suggestion.mrp,
+            notes=suggestion.note[:200],
+        )
+    return result
 
 
 @transaction.atomic

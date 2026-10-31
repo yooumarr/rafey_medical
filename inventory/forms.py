@@ -6,6 +6,7 @@ from django import forms
 
 from catalog.models import Product
 
+from .bill_import import read_bill_meta
 from .models import (
     Distributor,
     PurchaseBill,
@@ -223,6 +224,8 @@ class PurchaseBillCreateForm(forms.ModelForm):
                 "accept": ACCEPTED_FILE_TYPES,
             }
         )
+        # A CSV/Excel file carries the invoice number and date itself.
+        self.fields["invoice_number"].required = False
         self.extracted_text = ""
         if initial_order:
             self.initial["distributor"] = initial_order.distributor_id
@@ -232,8 +235,6 @@ class PurchaseBillCreateForm(forms.ModelForm):
 
     def clean_invoice_number(self):
         invoice_number = " ".join(self.cleaned_data["invoice_number"].split()).upper()
-        if not invoice_number:
-            raise forms.ValidationError("Enter the invoice number from the bill.")
         return invoice_number
 
     def clean_pdf(self):
@@ -252,6 +253,22 @@ class PurchaseBillCreateForm(forms.ModelForm):
         distributor = data.get("distributor")
         order = data.get("order")
         invoice_number = data.get("invoice_number")
+        invoice_date = data.get("invoice_date")
+        uploaded_file = data.get("pdf")
+        if (not invoice_number or not invoice_date) and uploaded_file:
+            try:
+                meta = read_bill_meta(uploaded_file)
+            except ValueError:
+                meta = {}
+            if not invoice_number and meta.get("invoice_number"):
+                data["invoice_number"] = invoice_number = meta["invoice_number"]
+            if not invoice_date and meta.get("invoice_date"):
+                data["invoice_date"] = invoice_date = meta["invoice_date"]
+        if not invoice_number:
+            self.add_error(
+                "invoice_number",
+                "Enter the invoice number from the bill, or upload its CSV/Excel file.",
+            )
         if distributor and order and order.distributor_id != distributor.pk:
             self.add_error("order", "Choose an order from the selected distributor.")
         if distributor and invoice_number and PurchaseBill.objects.filter(

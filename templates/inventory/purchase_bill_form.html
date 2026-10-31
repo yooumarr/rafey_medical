@@ -27,9 +27,9 @@
         {% include "partials/field.html" with field=form.notes span=True %}
       </div>
       <p class="small muted purchase-bill-note">
-        Invoice numbers are unique for each distributor. The app extracts readable text from PDFs,
-        CSVs and Excel bills for reference, but does not guess product or batch fields. Photos of
-        bills can be uploaded the same way.
+        Invoice numbers are unique for each distributor. Readable text is extracted from PDFs,
+        CSVs and Excel bills, and structured CSV / Excel files are turned into draft bill lines
+        automatically — still check each line against the delivered goods. Photos can be uploaded too.
       </p>
       <div class="inline-actions">
         <button class="btn btn--primary" type="submit">Upload bill for checking</button>

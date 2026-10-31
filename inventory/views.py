@@ -44,6 +44,7 @@ from .services import (
     add_purchase_order_line,
     add_stock,
     cancel_purchase_order,
+    import_purchase_bill_lines,
     place_purchase_order,
     post_purchase_bill,
     receive_purchase_order_line,
@@ -363,6 +364,22 @@ def purchase_bill_create(request):
             request,
             f"Bill {bill.invoice_number} saved for review. Check every line before adding stock.",
         )
+        uploaded_file = form.cleaned_data.get("pdf")
+        if uploaded_file is not None:
+            try:
+                result = import_purchase_bill_lines(
+                    bill=bill, uploaded_file=uploaded_file
+                )
+            except PurchaseBillError:
+                result = None
+            if result is not None and result.lines:
+                skips = f" {result.skips_text()} skipped." if result.skips_text() else ""
+                messages.success(
+                    request,
+                    f"{result.total} bill line(s) imported from the file "
+                    f"({result.items_created} new item(s) added to Items).{skips} "
+                    "Verify every line against the delivered goods before confirming.",
+                )
         return redirect("inventory:purchase_bill_detail", pk=bill.pk)
     return render(
         request,
@@ -382,9 +399,14 @@ def purchase_bill_detail(request, pk: int):
     )
     line_form = PurchaseBillLineForm()
     editing_line_id = request.GET.get("edit_line")
+    line_modal_open = False
+    item_modal_open = False
     if editing_line_id and bill.status == PurchaseBill.Status.DRAFT:
         line = get_object_or_404(PurchaseBillLine, pk=editing_line_id, bill=bill)
         line_form = PurchaseBillLineForm(instance=line)
+        line_modal_open = True
+    elif request.GET.get("add") and bill.status == PurchaseBill.Status.DRAFT:
+        line_modal_open = True
     item_form = ProductForm(prefix="item")
     file_form = PurchaseBillFileForm(instance=bill)
     # A product just added from this page stays preselected for the next line.
@@ -411,8 +433,9 @@ def purchase_bill_detail(request, pk: int):
                 messages.success(request, f"Item {product.display_name} added to Items.")
                 return redirect(
                     f"{reverse('inventory:purchase_bill_detail', args=[bill.pk])}"
-                    f"?product={product.pk}"
+                    f"?product={product.pk}&add=1"
                 )
+            item_modal_open = True
             line_form = PurchaseBillLineForm()
         elif action == "attach_file":
             if bill.status != PurchaseBill.Status.DRAFT:
@@ -431,6 +454,25 @@ def purchase_bill_detail(request, pk: int):
                     messages.success(request, "Bill file saved.")
                 else:
                     messages.success(request, "Bill file removed.")
+                if bill.pdf and not bill.lines.exists():
+                    try:
+                        result = import_purchase_bill_lines(
+                            bill=bill, uploaded_file=request.FILES["pdf"]
+                        )
+                    except PurchaseBillError:
+                        result = None
+                    if result is not None and result.lines:
+                        skips = (
+                            f" {result.skips_text()} skipped."
+                            if result.skips_text()
+                            else ""
+                        )
+                        messages.success(
+                            request,
+                            f"{result.total} bill line(s) imported from the file "
+                            f"({result.items_created} new item(s) added to "
+                            f"Items).{skips} Verify every line before confirming.",
+                        )
                 return redirect("inventory:purchase_bill_detail", pk=bill.pk)
             line_form = PurchaseBillLineForm()
         elif action in {"add_line", "save_line"}:
@@ -450,9 +492,11 @@ def purchase_bill_detail(request, pk: int):
                     )
                 except PurchaseBillError as exc:
                     line_form.add_error(None, str(exc))
+                    line_modal_open = True
                 else:
                     messages.success(request, "Bill line saved for review.")
                     return redirect("inventory:purchase_bill_detail", pk=bill.pk)
+            line_modal_open = True
         elif action == "remove_line":
             try:
                 remove_purchase_bill_line(
@@ -492,6 +536,8 @@ def purchase_bill_detail(request, pk: int):
             "item_form": item_form,
             "file_form": file_form,
             "editing_line_id": int(editing_line_id) if editing_line_id and editing_line_id.isdigit() else None,
+            "line_modal_open": line_modal_open,
+            "item_modal_open": item_modal_open,
         },
     )
 
