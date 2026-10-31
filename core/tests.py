@@ -47,6 +47,12 @@ class PageTests(TestCase):
         response = self.client.get("/billing/")
         self.assertContains(response, 'class="topbar__brand" href="/"')
 
+    def test_header_hamburger_toggles_the_sidebar(self):
+        response = self.client.get("/billing/")
+        self.assertContains(response, '@click="toggleSidebar()"')
+        self.assertContains(response, "sidebar--hidden")
+        self.assertContains(response, "rafey-sidebar")
+
     def test_counter_has_a_cancel_button(self):
         response = self.client.get("/billing/")
         self.assertContains(response, "Cancel bill")
