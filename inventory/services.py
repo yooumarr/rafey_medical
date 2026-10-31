@@ -355,18 +355,22 @@ def append_stock_entry_to_bill(
     mrp,
     user,
 ) -> PurchaseBillLine:
-    """Quick stock entry: add the line to the given draft bill."""
+    """Quick stock entry: add the line to the given bill.
+
+    On a draft bill the line waits for the usual check-and-confirm. On a bill
+    that was already added to stock (a late or split delivery against the same
+    invoice) the stock lands in the store immediately.
+    """
     bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
-    if bill.status != PurchaseBill.Status.DRAFT:
-        raise PurchaseBillError("Only draft bills can take more lines.")
     try:
         product.pieces_for(unit, quantity)
     except ValueError as exc:
         raise PurchaseBillError("This item does not come in that unit.") from exc
-    return PurchaseBillLine.objects.create(
+    batch_no = " ".join(batch_no.split())
+    line = PurchaseBillLine.objects.create(
         bill=bill,
         product=product,
-        batch_no=" ".join(batch_no.split()),
+        batch_no=batch_no,
         expiry_date=expiry_date,
         quantity=quantity,
         unit=unit,
@@ -374,6 +378,34 @@ def append_stock_entry_to_bill(
         mrp=mrp,
         notes="Entered from the stock page",
     )
+
+    if bill.status != PurchaseBill.Status.POSTED:
+        return line
+
+    if product.pieces_per_strip > 1:
+        purchase_rate_stored = (
+            purchase_rate
+            * Decimal(product.pieces_per_strip)
+            / Decimal(product.pieces_for(unit, 1))
+        )
+    else:
+        purchase_rate_stored = purchase_rate
+    batch = add_stock(
+        product=product,
+        batch_no=batch_no,
+        expiry_date=expiry_date,
+        qty_pieces=product.pieces_for(unit, quantity),
+        mrp=mrp,
+        purchase_rate=purchase_rate_stored,
+        distributor=bill.distributor,
+        distributor_invoice=bill.invoice_number,
+        user=user,
+        reference=bill.bill_number,
+        note=f"Late delivery on posted bill {bill.bill_number}"[:200],
+    )
+    line.batch = batch
+    line.save(update_fields=["batch"])
+    return line
 
 
 @transaction.atomic

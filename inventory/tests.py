@@ -286,13 +286,14 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(Batch.objects.count(), 0)
         self.assertEqual(PurchaseBillLine.objects.count(), 0)
 
-    def test_stock_entry_rejects_an_already_posted_invoice(self):
+    def test_stock_entry_appends_to_a_posted_bill_and_adds_stock(self):
         distributor = Distributor.objects.create(name="Old Supply")
-        PurchaseBill.objects.create(
+        posted = PurchaseBill.objects.create(
             distributor=distributor,
             invoice_number="POSTED-1",
             status=PurchaseBill.Status.POSTED,
         )
+
         response = self.client.post(
             "/stock/entry/?modal=1&source=stock",
             {
@@ -305,12 +306,22 @@ class StockEntryModalTests(TestCase):
                 "mrp": "25.00",
                 "purchase_rate": "10",
             },
+            follow=True,
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(
-            "has already been added to stock",
-            response.context["stock_form"].errors["bill_invoice"][0],
+
+        self.assertRedirects(response, "/stock/")
+        self.assertContains(
+            response,
+            "Late delivery on bill POSTED-1 (PB-",
         )
+
+        line = posted.lines.get()
+        self.assertEqual(line.product, self.product)
+        batch = line.batch
+        self.assertIsNotNone(batch)
+        self.assertEqual(batch.on_hand, 10)
+        self.assertEqual(batch.distributor, distributor)
+        self.assertEqual(batch.distributor_invoice, "POSTED-1")
 
     def test_distributor_list_shows_batch_usage_and_no_delete_route(self):
         distributor = Distributor.objects.create(name="Linked Supplier")

@@ -678,11 +678,18 @@ def stock_entry(request):
             messages.error(request, str(exc))
         else:
             bill = line.bill
-            messages.success(
-                request,
-                f"Line added to bill {bill.invoice_number} ({bill.bill_number}). "
-                "Open the bill, check it, and confirm to move this stock into store.",
-            )
+            if bill.status == PurchaseBill.Status.POSTED:
+                messages.success(
+                    request,
+                    f"Late delivery on bill {bill.invoice_number} ({bill.bill_number}): "
+                    "stock placed in the store. Print a barcode sticker for the new batch.",
+                )
+            else:
+                messages.success(
+                    request,
+                    f"Line added to bill {bill.invoice_number} ({bill.bill_number}). "
+                    "Open the bill, check it, and confirm to move this stock into store.",
+                )
             if stock_modal:
                 return redirect("inventory:stock_list")
             if modal:
