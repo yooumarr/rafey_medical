@@ -121,6 +121,15 @@ class StockEntryForm(forms.Form):
         queryset=Product.objects.filter(is_active=True).select_related("manufacturer"),
         label="Item",
     )
+    bill_invoice = forms.CharField(
+        max_length=80,
+        required=True,
+        label="Bill invoice",
+        help_text=(
+            "Invoice number printed on the distributor bill. The entry is "
+            "added as a line on that bill's list."
+        ),
+    )
     batch_no = forms.CharField(max_length=60, label="Batch no.")
     expiry = forms.CharField(
         max_length=7, label="Expiry (MM/YYYY)", help_text="As printed on the pack."
@@ -141,20 +150,43 @@ class StockEntryForm(forms.Form):
         required=False,
         label="Purchase rate",
     )
-    distributor = forms.ModelChoiceField(
-        queryset=Distributor.objects.order_by("name"),
-        required=False,
-        label="Distributor",
-    )
 
     def __init__(self, *args, product=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.bill = None
         if product is not None:
             self.fields["product"].initial = product
             self.fields["mrp"].initial = product.mrp
             self.fields["unit"].initial = product.unit_options()[0]["value"]
         for field in self.fields.values():
             field.widget.attrs.setdefault("class", "field-input")
+
+    def clean_bill_invoice(self):
+        """The invoice must exist as a draft bill on the bills page."""
+        raw = " ".join((self.cleaned_data.get("bill_invoice") or "").split())
+        if not raw:
+            raise forms.ValidationError(
+                "Enter the invoice number printed on the distributor bill."
+            )
+        normalized = raw.upper()
+        bills = (
+            PurchaseBill.objects.select_related("distributor")
+            .filter(invoice_number__iexact=normalized)
+            .order_by("-created_at")
+        )
+        if not bills:
+            raise forms.ValidationError(
+                "No bill with this invoice number is recorded yet. Add it first "
+                "on the Bills / receive page, then enter the stock here."
+            )
+        bill = bills.first()
+        if bill.status != PurchaseBill.Status.DRAFT:
+            raise forms.ValidationError(
+                f"Bill {bill.bill_number} ({bill.distributor.name}) for this "
+                "invoice has already been added to stock."
+            )
+        self.bill = bill
+        return normalized
 
     def clean_expiry(self):
         raw = self.cleaned_data["expiry"]

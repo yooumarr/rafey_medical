@@ -42,7 +42,7 @@ from .services import (
     PurchaseOrderError,
     StockError,
     add_purchase_order_line,
-    add_stock,
+    append_stock_entry_to_bill,
     cancel_purchase_order,
     import_purchase_bill_lines,
     place_purchase_order,
@@ -663,24 +663,25 @@ def stock_entry(request):
     form = StockEntryForm(request.POST or None, product=product)
     if request.method == "POST" and form.is_valid():
         try:
-            batch = add_stock(
+            line = append_stock_entry_to_bill(
+                bill=form.bill,
                 product=form.cleaned_data["product"],
                 batch_no=form.cleaned_data["batch_no"],
                 expiry_date=form.cleaned_data["expiry"],
-                qty_pieces=form.pieces(),
-                mrp=form.cleaned_data["mrp"],
+                quantity=form.cleaned_data["quantity"],
+                unit=form.cleaned_data["unit"],
                 purchase_rate=form.cleaned_data.get("purchase_rate"),
-                distributor=form.cleaned_data.get("distributor", ""),
+                mrp=form.cleaned_data["mrp"],
                 user=request.user,
             )
-        except StockError as exc:
+        except (PurchaseBillError, StockError) as exc:
             messages.error(request, str(exc))
         else:
+            bill = line.bill
             messages.success(
                 request,
-                f"Added {batch.product.stock_label(form.pieces())} to "
-                f"{batch.product.display_name} "
-                f"(batch {batch.batch_no}, exp {batch.expiry_label}).",
+                f"Line added to bill {bill.invoice_number} ({bill.bill_number}). "
+                "Open the bill, check it, and confirm to move this stock into store.",
             )
             if stock_modal:
                 return redirect("inventory:stock_list")

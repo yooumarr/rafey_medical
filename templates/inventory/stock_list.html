@@ -72,9 +72,10 @@
         {% include "partials/field.html" with field=stock_form.mrp %}
         {% include "partials/field.html" with field=stock_form.purchase_rate %}
         <div class="field span-2">
-          <label for="{{ stock_form.distributor.id_for_label }}">{{ stock_form.distributor.label }}</label>
-          {{ stock_form.distributor }}
-          {% for error in stock_form.distributor.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+          <label for="{{ stock_form.bill_invoice.id_for_label }}">{{ stock_form.bill_invoice.label }} <span style="color:var(--danger);">*</span></label>
+          {{ stock_form.bill_invoice }}
+          {% if stock_form.bill_invoice.help_text %}<span class="field__help">{{ stock_form.bill_invoice.help_text }}</span>{% endif %}
+          {% for error in stock_form.bill_invoice.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
         </div>
       </div>
       <div class="modal__actions">
