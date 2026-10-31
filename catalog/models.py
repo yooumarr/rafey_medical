@@ -6,6 +6,7 @@ expiry live on :class:`inventory.models.Batch` because they differ per delivery.
 
 from __future__ import annotations
 
+import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import models
@@ -16,6 +17,22 @@ from django.utils import timezone
 from core.models import TimeStampedModel
 
 TWO_PLACES = Decimal("0.01")
+
+#: Keyword → form, checked in order. Distributor files have no form column,
+#: so the form is recognised from the product description (TAB, SYP, CREAM...).
+FORM_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("syrup", re.compile(r"\b(SYRUP|SYP)\b")),
+    ("drops", re.compile(r"\bDROPS?\b")),
+    ("cream", re.compile(r"\bCREAM\b")),
+    ("ointment", re.compile(r"\b(OINT|OINTMENT)\b")),
+    ("ointment", re.compile(r"\bGEL\b")),
+    ("inhaler", re.compile(r"\b(TRANSHALER|INHALER|HFA)\b")),
+    ("injection", re.compile(r"\b(INJECTION|INJ|VIAL|AMPOULE)\b")),
+    ("powder", re.compile(r"\bPOWDER\b")),
+    ("suspension", re.compile(r"\b(SUSP|SUSPENSION)\b")),
+    ("capsule", re.compile(r"\b(CAP|CAPS|CAPSULE|CAPSULES)\b")),
+    ("tablet", re.compile(r"\b(TABLETS?|TABS?|TBT)\b")),
+]
 
 
 class Manufacturer(TimeStampedModel):
@@ -57,6 +74,15 @@ class Product(TimeStampedModel):
         POWDER = "powder", "Powder"
         INHALER = "inhaler", "Inhaler"
         OTHER = "other", "Other"
+
+    @staticmethod
+    def detect_form(text: str) -> str:
+        """Best-effort form from a product description (``TAB`` → tablet…)."""
+        upper = " ".join((text or "").split()).upper()
+        for value, pattern in FORM_PATTERNS:
+            if pattern.search(upper):
+                return value
+        return Product.Form.OTHER
 
     class Schedule(models.TextChoices):
         NONE = "", "Not scheduled"
@@ -145,6 +171,21 @@ class Product(TimeStampedModel):
         if self.strips_per_pack > 1:
             return "Strip"
         return "Unit"
+
+    @property
+    def size_label(self) -> str:
+        """Packing size the way the shop reads it: 10 tablets, 100Ml, 100Gm."""
+        if self.pieces_per_strip > 1:
+            word = {
+                self.Form.TABLET: "tablets",
+                self.Form.CAPSULE: "capsules",
+            }.get(self.form, "pieces")
+            return f"{self.pieces_per_strip} {word}"
+        if self.package_description:
+            return self.package_description
+        if self.strips_per_pack > 1:
+            return f"pack of {self.pieces_per_pack}"
+        return "1 unit"
 
     def price_for_unit(self, unit: str) -> Decimal:
         """Selling price for one ``unit``, derived from the strip MRP.

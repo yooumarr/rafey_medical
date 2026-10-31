@@ -24,8 +24,6 @@ from .models import parse_expiry
 STRIP_SPEC = re.compile(r"^(\d+)\s*[SC](?![A-Z])")
 STRIPPED_BOX_SPEC = re.compile(r"^(\d+)\s*X\s*(\d+)$")
 INVALID_DECIMAL = Decimal("-1")
-
-
 @dataclass
 class SuggestedLine:
     """One bill line produced from a file row, before staff review."""
@@ -41,6 +39,8 @@ class SuggestedLine:
     quantity: int
     free_quantity: int
     note: str
+    package_description: str = ""
+    pack_kind: str = ""
     matched_existing_item: bool = False
 
 
@@ -217,20 +217,24 @@ def _norm_header(cell) -> str:
 # -- field helpers -------------------------------------------------------------
 
 
-def parse_pack_spec(spec: str) -> tuple[int, int]:
-    """``15S`` → (15, 1); ``1X10`` → (10, 1); ``15Ml`` → whole unit (1, 1)."""
+def parse_pack_spec(spec: str) -> tuple[int, int, str]:
+    """``15S`` → (15, 1, "S"); ``1X10`` → (10, 1, ""); ``15Ml`` → (1, 1, "")."""
     spec = " ".join(spec.split())
     upper = spec.upper()
     box = STRIPPED_BOX_SPEC.match(upper)
     if box:
         strips, pieces = int(box.group(1)), int(box.group(2))
-        return (pieces, strips) if 1 <= pieces <= 1000 else (1, max(1, strips))
+        if 1 <= pieces <= 1000:
+            return pieces, strips, ""
+        return 1, max(1, strips), ""
+    letter = ""
     strip = STRIP_SPEC.match(upper)
     if strip:
         pieces = int(strip.group(1))
         if 1 <= pieces <= 1000:
-            return pieces, 1
-    return 1, 1
+            letter = upper[spec.rfind(str(pieces)) + len(str(pieces)):][:1] or ""
+            return pieces, 1, letter
+    return 1, 1, ""
 
 
 def parse_expiry_day(text: str) -> date | None:
@@ -293,7 +297,8 @@ def suggest_lines(rows: list[dict[str, str]]) -> SuggestionResult | None:
         mrp = _decimal(get(row, "mrp"))
         quantity = _int(get(row, "qty"))
         free_quantity = _int(get(row, "free")) or 0
-        pieces_per_strip, strips_per_pack = parse_pack_spec(get(row, "pack"))
+        pack_spec = " ".join(get(row, "pack").split())
+        pieces_per_strip, strips_per_pack, pack_kind = parse_pack_spec(pack_spec)
 
         if (
             not name
@@ -332,6 +337,8 @@ def suggest_lines(rows: list[dict[str, str]]) -> SuggestionResult | None:
                 quantity=quantity + free_quantity,
                 free_quantity=free_quantity,
                 note="Imported from file" + (" — " + "; ".join(notes) if notes else ""),
+                package_description=pack_spec[:120],
+                pack_kind=pack_kind,
             )
         )
     return result

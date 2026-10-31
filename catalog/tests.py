@@ -37,6 +37,19 @@ class ProductModalTests(TestCase):
         self.assertContains(response, '<th class="num">MRP / strip</th>')
         self.assertContains(response, '<th class="num">In stock</th>')
 
+    def test_items_table_shows_company_under_the_name_and_a_size_column(self):
+        self.product.pieces_per_strip = 15
+        self.product.form = Product.Form.TABLET
+        self.product.save(update_fields=["pieces_per_strip", "form"])
+
+        response = self.client.get("/items/")
+
+        self.assertNotContains(response, "<th>Company</th>")
+        self.assertNotContains(response, "<th>Strip</th>")
+        self.assertContains(response, "<th>Size</th>")
+        self.assertContains(response, '<div class="small muted">Cipla</div>')
+        self.assertContains(response, "15 tablets")
+
     def test_clicking_item_shows_details_and_available_stock_batches(self):
         add_stock(
             product=self.product,
