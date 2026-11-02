@@ -7,6 +7,7 @@ from django import forms
 from catalog.models import Product
 
 from .bill_import import read_bill_meta
+from .bill_scan import pdf_bill_meta
 from .models import (
     Distributor,
     PurchaseBill,
@@ -284,7 +285,10 @@ class PurchaseBillCreateForm(forms.ModelForm):
         uploaded_file = data.get("pdf")
         if (not invoice_number or not invoice_date) and uploaded_file:
             try:
-                meta = read_bill_meta(uploaded_file)
+                if uploaded_file.name.lower().endswith(".pdf"):
+                    meta = pdf_bill_meta(uploaded_file)
+                else:
+                    meta = read_bill_meta(uploaded_file)
             except ValueError:
                 meta = {}
             if not invoice_number and meta.get("invoice_number"):

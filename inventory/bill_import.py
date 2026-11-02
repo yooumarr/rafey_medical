@@ -548,7 +548,7 @@ def _int(text: str) -> int | None:
 
 def clean_product_name(name: str) -> str:
     """Their software suffixes some names with ``##``; that is not the name."""
-    return " ".join(name.split()).removesuffix("##").strip()
+    return " ".join(name.split()).lstrip("#").removesuffix("##").strip()
 
 
 # -- suggestion --------------------------------------------------------------
