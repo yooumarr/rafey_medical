@@ -56,6 +56,7 @@ from .services import (
     cancel_purchase_order,
     create_lines_from_suggestions,
     import_purchase_bill_lines,
+    import_purchase_bill_pdf_lines,
     place_purchase_order,
     post_purchase_bill,
     receive_purchase_order_line,
@@ -410,9 +411,14 @@ def purchase_bill_create(request):
         uploaded_file = form.cleaned_data.get("pdf")
         if uploaded_file is not None:
             try:
-                result = import_purchase_bill_lines(
-                    bill=bill, uploaded_file=uploaded_file
-                )
+                if Path(uploaded_file.name).suffix.casefold() == ".pdf":
+                    result = import_purchase_bill_pdf_lines(
+                        bill=bill, uploaded_file=uploaded_file
+                    )
+                else:
+                    result = import_purchase_bill_lines(
+                        bill=bill, uploaded_file=uploaded_file
+                    )
             except PurchaseBillError:
                 result = None
             if result is not None and result.lines:
@@ -425,7 +431,7 @@ def purchase_bill_create(request):
                 )
         uploaded = form.cleaned_data.get("pdf")
         is_pdf = Path(uploaded.name).suffix.casefold() == ".pdf" if uploaded else False
-        if is_pdf:
+        if is_pdf and not bill.lines.exists():
             return redirect(
                 f"{reverse('inventory:purchase_bill_detail', args=[bill.pk])}?paste_file=1"
             )
@@ -471,10 +477,9 @@ def purchase_bill_detail(request, pk: int):
         finally:
             handle.close()
         if extraction:
-
             file_paste, header = extraction
             paste_state = _build_paste_state(
-                file_paste, mapping=guess_paste_columns(header), has_header=False
+                file_paste, mapping=guess_paste_columns(header), has_header=True
             )
         else:
             messages.info(
@@ -529,9 +534,14 @@ def purchase_bill_detail(request, pk: int):
                     messages.success(request, "Bill file removed.")
                 if bill.pdf and not bill.lines.exists():
                     try:
-                        result = import_purchase_bill_lines(
-                            bill=bill, uploaded_file=request.FILES["pdf"]
-                        )
+                        if Path(bill.pdf.name).suffix.casefold() == ".pdf":
+                            result = import_purchase_bill_pdf_lines(
+                                bill=bill, uploaded_file=request.FILES["pdf"]
+                            )
+                        else:
+                            result = import_purchase_bill_lines(
+                                bill=bill, uploaded_file=request.FILES["pdf"]
+                            )
                     except PurchaseBillError:
                         result = None
                     if result is not None and result.lines:
@@ -546,7 +556,10 @@ def purchase_bill_detail(request, pk: int):
                             f"({result.items_created} new item(s) added to "
                             f"Items).{skips} Verify every line before confirming.",
                         )
-                if Path(bill.pdf.name).suffix.casefold() == ".pdf":
+                if (
+                    Path(bill.pdf.name).suffix.casefold() == ".pdf"
+                    and not bill.lines.exists()
+                ):
                     return redirect(
                         f"{reverse('inventory:purchase_bill_detail', args=[bill.pk])}?paste_file=1"
                     )

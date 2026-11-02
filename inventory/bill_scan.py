@@ -18,7 +18,8 @@ import pymupdf
 ANCHOR_COLUMNS: list[tuple[str, str, frozenset[str]]] = [
     ("hsn", "bound", frozenset({"hsn", "hsn/sac", "hsnsac"})),
     ("pack", "data", frozenset({"pack", "packsize", "ppack"})),
-    ("mfg", "data", frozenset({"mfg", "mfr", "manufacturer", "company"})),
+    # DPL's MFG column is a numeric/short code, not the company name.
+    ("mfg", "bound", frozenset({"mfg", "mfr", "manufacturer", "company"})),
     ("expiry", "data", frozenset({"exp", "expiry", "expdate", "usebefore"})),
     ("batch", "data", frozenset({"batch", "batchno", "lot", "batch no", "batchno."})),
     ("qty", "data", frozenset({"qty", "quantity", "pcs"})),
@@ -101,6 +102,46 @@ def extract_pdf_rows(uploaded_file) -> list[list[str]] | None:
             if rows:
                 return rows
     return None
+
+
+def pdf_bill_meta(uploaded_file) -> dict[str, object]:
+    """Read invoice number/date from a software-printed PDF when present."""
+    uploaded_file.seek(0)
+    content = uploaded_file.read(15 * 1024 * 1024 + 1)
+    uploaded_file.seek(0)
+    if not content.startswith(b"%PDF-"):
+        return {}
+    try:
+        document = pymupdf.open(stream=content, filetype="pdf")
+    except (pymupdf.FileDataError, RuntimeError):
+        return {}
+    with document:
+        text = "\n".join(page.get_text() for page in document)
+    import re
+    from datetime import datetime
+
+    meta: dict[str, object] = {}
+    number_match = re.search(
+        r"(?:invoice\s*(?:no|number)|inv\s*no)\s*[:#.-]?\s*([A-Z0-9][A-Z0-9/-]+)",
+        text,
+        re.IGNORECASE,
+    )
+    if number_match:
+        meta["invoice_number"] = number_match.group(1).strip().upper()[:80]
+    date_match = re.search(
+        r"(?:inv\s*date|invoice\s*date|date)\s*[:#.-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
+        text,
+        re.IGNORECASE,
+    )
+    if date_match:
+        raw = date_match.group(1)
+        for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y"):
+            try:
+                meta["invoice_date"] = datetime.strptime(raw, fmt).date()
+                break
+            except ValueError:
+                continue
+    return meta
 
 
 def _rows_from_page(page) -> list[list[str]] | None:

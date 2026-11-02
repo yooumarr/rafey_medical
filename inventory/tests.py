@@ -321,11 +321,12 @@ class StockEntryModalTests(TestCase):
         self.assertIsNotNone(state)
         self.assertEqual(state["mapping"]["product"], 0)
         self.assertEqual(state["mapping"]["pack"], 1)
-        self.assertEqual(state["mapping"]["batch"], 3)
-        self.assertEqual(state["mapping"]["expiry"], 4)
-        self.assertEqual(state["mapping"]["qty"], 5)
-        self.assertEqual(state["mapping"]["rate"], 6)
-        self.assertEqual(state["mapping"]["mrp"], 7)
+        self.assertTrue(state["has_header"])
+        self.assertEqual(state["mapping"]["batch"], 2)
+        self.assertEqual(state["mapping"]["expiry"], 3)
+        self.assertEqual(state["mapping"]["qty"], 4)
+        self.assertEqual(state["mapping"]["rate"], 5)
+        self.assertEqual(state["mapping"]["mrp"], 6)
 
         created = self.client.post(
             f"/stock/bills/{bill.pk}/",
@@ -334,11 +335,11 @@ class StockEntryModalTests(TestCase):
                 "paste": state["paste"],
                 "col_product": "0",
                 "col_pack": "1",
-                "col_batch": "3",
-                "col_expiry": "4",
-                "col_qty": "5",
-                "col_rate": "6",
-                "col_mrp": "7",
+                "col_batch": "2",
+                "col_expiry": "3",
+                "col_qty": "4",
+                "col_rate": "5",
+                "col_mrp": "6",
             },
             follow=True,
         )
@@ -357,6 +358,64 @@ class StockEntryModalTests(TestCase):
             "Pasted from the distributor bill",
             syrup.purchase_bill_lines.get(bill=bill).notes,
         )
+
+    def test_uploading_software_pdf_adds_bill_lines_automatically(self):
+        """A readable PDF should land on the bill with rows already added."""
+        document = pymupdf.open()
+        page = document.new_page(width=842, height=400)
+        page.insert_text((40, 25), "Invoice No : DPL/900123", fontsize=8)
+        page.insert_text((520, 25), "Inv Date : 31/10/2026", fontsize=8)
+        for x, header in (
+            (13, "HSN/SAC"), (52, "PRODUCT"), (93, "DESCRIPTION"),
+            (185, "PACK"), (217, "MFG"), (244, "EXP"),
+            (272, "BATCH NO."), (345, "QTY"), (375, "DISC"),
+            (412, "LOC"), (458, "MRP"), (503, "RATE"), (545, "AMOUNT"),
+        ):
+            page.insert_text((x, 100), header, fontsize=7)
+        for offset, cells in (
+            (0, ((13, "30049035"), (52, "ONDEM 4"), (93, "TABLET##"),
+                 (185, "10S"), (217, "210"), (244, "06/28"),
+                 (272, "26442904"), (345, "4"), (412, "C505"),
+                 (458, "55.20"), (503, "42.06"), (545, "168.24"))),
+            (12, ((13, "30049011"), (52, "LIV 52"), (93, "SYP (SML)"),
+                  (185, "100ML"), (217, "HW"), (244, "07/29"),
+                  (272, "111261019"), (345, "3"), (412, "J502"),
+                  (458, "140.00"), (503, "106.66"), (545, "319.98"))),
+        ):
+            for x, value in cells:
+                page.insert_text((x, 112 + offset), value, fontsize=7)
+        uploaded = SimpleUploadedFile(
+            "DPL-900123.pdf",
+            document.tobytes(),
+            content_type="application/pdf",
+        )
+        distributor = Distributor.objects.create(name="D Plus Life Llp")
+
+        response = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": distributor.pk,
+                "invoice_number": "",
+                "invoice_date": "",
+                "pdf": uploaded,
+            },
+        )
+
+        bill = PurchaseBill.objects.get(distributor=distributor)
+        self.assertEqual(bill.invoice_number, "DPL/900123")
+        self.assertEqual(bill.invoice_date, date(2026, 10, 31))
+        self.assertRedirects(response, f"/stock/bills/{bill.pk}/")
+        self.assertEqual(bill.status, PurchaseBill.Status.DRAFT)
+        self.assertEqual(bill.lines.count(), 2)
+        ondem = bill.lines.get(product__name="ONDEM 4 TABLET")
+        self.assertEqual(ondem.unit, "strip")
+        self.assertEqual(ondem.quantity, 4)
+        self.assertEqual(ondem.batch_no, "26442904")
+        self.assertEqual(ondem.mrp, Decimal("55.20"))
+        syrup = bill.lines.get(product__name="LIV 52 SYP (SML)")
+        self.assertEqual(syrup.unit, "unit")
+        self.assertEqual(syrup.quantity, 3)
+        self.assertEqual(syrup.product.size, "100Ml")
 
     def test_photo_bill_gets_the_manual_hint(self):
         distributor = Distributor.objects.create(name="Photo Bill Supplier")

@@ -15,8 +15,11 @@ from catalog.models import Manufacturer, Product
 from .bill_import import (
     SuggestedLine,
     SuggestionResult,
+    guess_paste_columns,
+    parse_pasted_rows,
     read_tabular_rows,
     suggest_lines,
+    suggest_lines_from_paste,
 )
 from .models import (
     Batch,
@@ -319,6 +322,27 @@ def import_purchase_bill_lines(
     if result is None:
         return None
 
+    return create_lines_from_suggestions(bill=bill, result=result, user=None)
+
+
+@transaction.atomic
+def import_purchase_bill_pdf_lines(*, bill: PurchaseBill, uploaded_file):
+    """Read a software-printed PDF and create draft bill lines immediately.
+
+    Returns ``None`` when the PDF is scanned/unsupported, allowing the UI to
+    fall back to the paste/manual flow.
+    """
+    from .bill_scan import pdf_paste_text
+
+    extraction = pdf_paste_text(uploaded_file)
+    if extraction is None:
+        return None
+    pasted, header = extraction
+    rows, has_header = parse_pasted_rows(pasted)
+    mapping = guess_paste_columns(header)
+    result = suggest_lines_from_paste(rows, mapping, has_header)
+    if not result.lines:
+        return None
     return create_lines_from_suggestions(bill=bill, result=result, user=None)
 
 
