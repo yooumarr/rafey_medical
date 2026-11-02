@@ -4,6 +4,7 @@
 {% block breadcrumb %}Distributors{% endblock %}
 
 {% block content %}
+<div x-data="{ activeModal: '{{ active_modal|default:'' }}' }">
 <div class="page-head">
   <div>
     <h1 class="page-title">Distributors</h1>
@@ -21,7 +22,7 @@
       </svg>
     </button>
     {% if query %}<a class="btn btn--ghost btn--sm" href="{% url 'inventory:distributor_list' %}">Clear</a>{% endif %}
-    <a class="btn btn--primary btn--sm" href="{% url 'inventory:distributor_create' %}">
+    <a class="btn btn--primary btn--sm" href="{% url 'inventory:distributor_list' %}?modal=add{% if query %}&amp;q={{ query|urlencode }}{% endif %}">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       Add distributor
     </a>
@@ -36,7 +37,6 @@
           <th>Distributor</th>
           <th>Phone</th>
           <th>Address</th>
-          <th class="num">Batches</th>
           <th></th>
         </tr>
       </thead>
@@ -46,12 +46,11 @@
             <td><strong><a href="{% url 'inventory:distributor_detail' distributor.pk %}">{{ distributor.name }}</a></strong></td>
             <td>{{ distributor.phone|default:"—" }}</td>
             <td>{{ distributor.address|default:"—"|linebreaksbr }}</td>
-            <td class="num">{{ distributor.batch_count }}</td>
-            <td class="num"><a class="btn btn--primary btn--sm" href="{% url 'inventory:distributor_edit' distributor.pk %}">Edit</a></td>
+            <td class="num"><a class="btn btn--primary btn--sm" href="{% url 'inventory:distributor_edit' distributor.pk %}?modal=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}">Edit</a></td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="5">
+            <td colspan="4">
               <div class="empty">
                 <div class="empty__title">{% if query %}No distributors found{% else %}No distributors yet{% endif %}</div>
                 <div>{% if query %}Try a different name, phone, or address.{% else %}Add a distributor to select it when receiving stock.{% endif %}</div>
@@ -62,5 +61,76 @@
       </tbody>
     </table>
   </div>
+</div>
+
+{% if modal_form and active_modal == 'add' %}
+  <div class="modal" x-show="activeModal === 'add'" x-cloak @keydown.escape.window="activeModal = ''">
+    <div class="modal__scrim" @click="activeModal = ''" aria-label="Close add distributor dialog"></div>
+    <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="distributor-add-title">
+      <div class="modal__head">
+        <div>
+          <h2 class="modal__title" id="distributor-add-title">Add distributor</h2>
+          <p class="small muted">Records stay while linked to stock batches.</p>
+        </div>
+        <a class="modal__close" href="{% url 'inventory:distributor_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}" aria-label="Close">&times;</a>
+      </div>
+
+      <form method="post" action="{% url 'inventory:distributor_create' %}">
+        {% csrf_token %}
+        <input type="hidden" name="modal" value="add">
+        <input type="hidden" name="q" value="{{ query }}">
+        {% if modal_form.non_field_errors %}<div class="alert alert--error">{{ modal_form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          {% include "partials/field.html" with field=modal_form.name %}
+          {% include "partials/field.html" with field=modal_form.phone %}
+          <div class="field span-2">
+            <label for="{{ modal_form.address.id_for_label }}">{{ modal_form.address.label }}</label>
+            {{ modal_form.address }}
+            {% for error in modal_form.address.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="modal__actions">
+          <button class="btn btn--ghost" type="button" @click="activeModal = ''">Cancel</button>
+          <button class="btn btn--primary" type="submit">Add distributor</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+{% if modal_form and active_modal == 'edit' %}
+  <div class="modal" x-show="activeModal === 'edit'" x-cloak @keydown.escape.window="activeModal = ''">
+    <div class="modal__scrim" @click="activeModal = ''" aria-label="Close edit distributor dialog"></div>
+    <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="distributor-edit-title">
+      <div class="modal__head">
+        <div>
+          <h2 class="modal__title" id="distributor-edit-title">Edit distributor</h2>
+          <p class="small muted">{{ modal_distributor.name }}</p>
+        </div>
+        <a class="modal__close" href="{% url 'inventory:distributor_list' %}{% if query %}?q={{ query|urlencode }}{% endif %}" aria-label="Close">&times;</a>
+      </div>
+
+      <form method="post" action="{% url 'inventory:distributor_edit' modal_distributor.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="modal" value="1">
+        <input type="hidden" name="q" value="{{ query }}">
+        {% if modal_form.non_field_errors %}<div class="alert alert--error">{{ modal_form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          {% include "partials/field.html" with field=modal_form.name %}
+          {% include "partials/field.html" with field=modal_form.phone %}
+          <div class="field span-2">
+            <label for="{{ modal_form.address.id_for_label }}">{{ modal_form.address.label }}</label>
+            {{ modal_form.address }}
+            {% for error in modal_form.address.errors %}<span class="field__error">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="modal__actions">
+          <button class="btn btn--ghost" type="button" @click="activeModal = ''">Cancel</button>
+          <button class="btn btn--primary" type="submit">Save changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
 </div>
 {% endblock %}

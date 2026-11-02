@@ -19,11 +19,43 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from catalog.models import Product
+
 from .models import parse_expiry
 
 STRIP_SPEC = re.compile(r"^(\d+)\s*[SC](?![A-Z])")
 STRIPPED_BOX_SPEC = re.compile(r"^(\d+)\s*X\s*(\d+)$")
+SIZE_SPEC = re.compile(r"^(\d+(?:\.\d+)?)\s*(ML|L|GM|G|MDI|KG)\b")
 INVALID_DECIMAL = Decimal("-1")
+
+PASTE_FIELDS = (
+    "product",
+    "manufacturer",
+    "pack",
+    "batch",
+    "expiry",
+    "qty",
+    "free",
+    "rate",
+    "mrp",
+    "notes",
+)
+
+PASTE_FIELD_LABELS = {
+    "product": "Item name",
+    "manufacturer": "Company",
+    "pack": "Pack / size",
+    "batch": "Batch no.",
+    "expiry": "Expiry",
+    "qty": "Quantity",
+    "free": "Free quantity",
+    "rate": "Purchase rate",
+    "mrp": "MRP",
+    "notes": "Remark",
+}
+
+PASTE_REQUIRED = ("product", "batch", "expiry", "qty", "rate", "mrp")
+
 @dataclass
 class SuggestedLine:
     """One bill line produced from a file row, before staff review."""
@@ -69,14 +101,60 @@ class SuggestionResult:
 
 #: header aliases, keyed casefolded and whitespace-collapsed
 HEADER_ALIASES: dict[str, tuple[str, ...]] = {
-    "product": ("productdesc", "product", "item", "itemname", "productname"),
-    "manufacturer": ("manufacturer", "manufacturername", "company", "mfgr", "mfg"),
-    "pack": ("ppack", "pack", "packing", "packsize", "packspec"),
-    "batch": ("batchno", "batch", "batchnumber", "batch_no"),
-    "expiry": ("expdate", "expiry", "expirydate", "exp", "exp_date"),
-    "qty": ("qty", "quantity"),
-    "free": ("free", "freeqty", "freequantity", "free_qty"),
-    "rate": ("rate", "ptr", "purchaserate", "rate_p_unit"),
+    "product": (
+        "productdesc",
+        "product",
+        "item",
+        "itemname",
+        "productname",
+        "medicine name",
+        "medicine",
+        "description",
+        "product description",
+        "item name",
+    ),
+    "manufacturer": (
+        "manufacturer",
+        "manufacturername",
+        "company",
+        "mfgr",
+        "mfg",
+    ),
+    "pack": (
+        "ppack",
+        "pack",
+        "packing",
+        "packsize",
+        "packspec",
+        "pack size",
+        "size",
+    ),
+    "batch": (
+        "batchno",
+        "batch",
+        "batchnumber",
+        "batch_no",
+        "batch no",
+        "batch no.",
+        "lot",
+        "lot no",
+        "lotno",
+    ),
+    "expiry": (
+        "expdate",
+        "expiry",
+        "expirydate",
+        "exp",
+        "exp_date",
+        "expiry date",
+        "use before",
+        "usebefore",
+        "use before date",
+        "use by",
+    ),
+    "qty": ("qty", "quantity", "pcs", "pieces", "nos"),
+    "free": ("free", "freeqty", "freequantity", "free_qty", "free quantity"),
+    "rate": ("rate", "ptr", "purchaserate", "rate_p_unit", "purchase rate"),
     "mrp": ("mrp", "mrpperstrip", "mrp_per_strip"),
     "type": ("mytype", "type", "rowtype", "transtype", "trantype"),
     "notes": ("remark", "remarks", "notes", "note"),
@@ -124,6 +202,209 @@ def parse_bill_date(text: str) -> date | None:
         except ValueError:
             continue
     return None
+
+
+# -- pasted rows (any distributor file the user can copy out of) --------------
+
+MAX_PASTE_ROWS = 500
+MAX_PASTE_COLUMNS = 24
+PREVIEW_ROWS = 5
+
+
+def parse_pasted_rows(text: str) -> tuple[list[list[str]], bool]:
+    """Split pasted text into rows. Sniffs tab / comma / semicolon columns.
+
+    Returns the rows (trimmed to the first :data:`MAX_PASTE_ROWS`) and whether
+    the first row looks like a header row of known column names.
+    """
+    lines = [
+        line
+        for line in (text or "").replace("\r", "\n").split("\n")
+        if line.strip()
+    ][:MAX_PASTE_ROWS]
+    if not lines:
+        return [], False
+
+    sample = "\n".join(lines[:20])
+    counts = {
+        "\t": sample.count("\t"),
+        ",": sample.count(","),
+        ";": sample.count(";"),
+    }
+    delimiter, best = "", max(counts.items(), key=lambda pair: pair[1])
+    if best[1] > 0:
+        delimiter = best[0]
+    rows: list[list[str]] = []
+    if delimiter:
+        for line in lines:
+            cells = [cell.strip() for cell in line.split(delimiter)]
+            if any(cell for cell in cells):
+                rows.append(cells[:MAX_PASTE_COLUMNS])
+    else:
+        # No consistent character column: fall back to 2+ spaces.
+        for line in lines:
+            cells = [cell.strip() for cell in re.split(r"\s{2,}", line)]
+            if any(cell for cell in cells):
+                rows.append(cells[:MAX_PASTE_COLUMNS])
+
+    header = rows[0] if rows else []
+    known = sum(
+        1
+        for aliases in HEADER_ALIASES.values()
+        if any(" ".join(cell.split()).casefold() in aliases for cell in header)
+    )
+    return rows, known >= 3
+
+
+def parse_paste_value(field: str, raw: str, product_name: str = ""):
+    """Turn one pasted cell into the value a SuggestedLine needs.
+
+    Returns ``(ok, value)`` — ``value`` may be ``None`` for optional cells.
+    """
+    raw = (raw or "").strip()
+    if field == "product":
+        return True, clean_product_name(raw)
+    if field == "batch":
+        return True, " ".join(raw.split())[:60]
+    if field == "expiry":
+        return True, parse_expiry_day(raw)
+    if field in {"rate", "mrp"}:
+        return True, _decimal(raw)
+    if field == "qty":
+        return _int(raw), (_int(raw) if _int(raw) else None)
+    if field == "free":
+        return True, _int(raw) or 0
+    if field == "manufacturer":
+        return True, " ".join(raw.split())[:120]
+    if field == "pack":
+        pieces, kind = parse_pack_spec(raw)
+        if pieces > 1:
+            return True, (pieces, kind, "")
+        size = _sized_pack_text(raw)
+        return True, (1, "", size)
+    if field == "notes":
+        return True, raw[:200]
+    return True, raw
+
+
+def _sized_pack_text(spec: str) -> str:
+    """``100 ml`` / ``15.5 gm`` / ``120 mdi`` → ``100Ml`` / ``15.5Gm`` / ``120Mdi``."""
+    match = SIZE_SPEC.match(" ".join(spec.split()).upper())
+    if not match:
+        return ""
+    number = match.group(1)
+    unit = match.group(2)
+    return f"{number}{unit.capitalize().replace('GM', 'Gm').replace('ML', 'Ml').replace('MDI', 'Mdi')}"
+
+
+def parse_pack_or_size(spec: str) -> tuple[int, str, str]:
+    """Pasted pack cell → (pieces per strip, ``S``/``C`` kind, size text).
+
+    ``15S`` → (15, "S", "") · ``1X10`` → (10, "", "") · ``100 ml`` →
+    (1, "", "100Ml") · anything unrecognised keeps its text as the size.
+    """
+    spec = " ".join((spec or "").split())
+    if not spec:
+        return 1, "", ""
+    pieces, kind = parse_pack_spec(spec)
+    if pieces > 1:
+        return pieces, kind, ""
+    return 1, "", _sized_pack_text(spec) or spec
+
+
+def _pieces_for_unknown_pack(name: str, default_pieces: int) -> int:
+    """Rows without a size cell: liquids (SYRUP/SYP/ML…) sell whole units;
+    anything else is assumed to be the shop's usual strip size."""
+    detected = Product.detect_form(name)
+    if detected in {Product.Form.SYRUP, Product.Form.CREAM, Product.Form.POWDER}:
+        return 1
+    return default_pieces
+
+
+def guess_paste_columns(header: list[str]) -> dict[str, int]:
+    """Map known header names to column indexes for a pasted table."""
+    mapping: dict[str, int] = {}
+    for field_name, aliases in HEADER_ALIASES.items():
+        for index, cell in enumerate(header):
+            if " ".join(cell.split()).casefold() in aliases:
+                mapping[field_name] = index
+                break
+    return mapping
+
+
+def suggest_lines_from_paste(
+    rows: list[list[str]], mapping: dict, has_header: bool, default_pieces: int = 10
+):
+    """Build bill-line suggestions from mapped pasted columns.
+
+    Rows without a pack/size value are assumed to be the shop's usual strip
+    (``default_pieces`` pieces per strip) so a tablet still sells per strip.
+    """
+    result = SuggestionResult()
+    data_rows = rows[1:] if has_header else rows
+    seen: set[tuple] = set()
+
+    def cell(row: list[str], field_name: str) -> str:
+        index = mapping.get(field_name)
+        if index is None or index >= len(row):
+            return ""
+        return row[index]
+
+    for row in data_rows:
+        name = clean_product_name(cell(row, "product"))
+        batch_no = " ".join(cell(row, "batch").split())[:60]
+        expiry_date = parse_expiry_day(cell(row, "expiry"))
+        rate = _decimal(cell(row, "rate"))
+        mrp = _decimal(cell(row, "mrp"))
+        quantity = _int(cell(row, "qty"))
+        free_quantity = _int(cell(row, "free")) or 0
+        pack_cell = " ".join(cell(row, "pack").split())
+        pieces_per_strip, pack_kind, size = parse_pack_or_size(pack_cell)
+        if not pack_cell:
+            size = ""
+            pieces_per_strip = _pieces_for_unknown_pack(name, default_pieces)
+
+        if (
+            not name
+            or not batch_no
+            or quantity is None
+            or quantity <= 0
+            or expiry_date is None
+            or rate is None
+            or mrp is None
+        ):
+            result.skipped_invalid += 1
+            continue
+
+        key = (name.casefold(), batch_no, expiry_date, quantity, free_quantity, rate)
+        if key in seen:
+            result.skipped_duplicate += 1
+            continue
+        seen.add(key)
+
+        notes = ["Pasted from the distributor bill"]
+        if free_quantity:
+            notes.append(f"Includes {free_quantity} free")
+        remark = cell(row, "notes")
+        if remark:
+            notes.append(remark[:120])
+        result.lines.append(
+            SuggestedLine(
+                product_name=name[:160],
+                manufacturer_name=" ".join(cell(row, "manufacturer").split())[:120],
+                pieces_per_strip=pieces_per_strip,
+                mrp=mrp,
+                rate=rate,
+                batch_no=batch_no,
+                expiry_date=expiry_date,
+                quantity=quantity + free_quantity,
+                free_quantity=free_quantity,
+                note="Imported from file — " + "; ".join(notes),
+                size=size[:120],
+                pack_kind=pack_kind,
+            )
+        )
+    return result
 
 
 # -- reading rows from a structured file -------------------------------------

@@ -668,6 +668,30 @@ a:hover {
   border-top: 1px solid var(--line);
 }
 
+.purchase-bill-paste {
+  margin-top: 16px;
+}
+
+.purchase-bill-paste__area {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12.5px;
+  white-space: pre;
+}
+
+.purchase-bill-paste__header-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.purchase-bill-paste-mapping {
+  margin-top: 10px;
+  align-items: end;
+}
+
 .purchase-bill-confirm__check {
   display: flex;
   gap: 10px;
@@ -1047,8 +1071,22 @@ textarea:focus {
 /* Tables                                                              */
 /* ------------------------------------------------------------------ */
 .table-wrap {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: min(560px, calc(100vh - 260px));
 }
+
+.table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.table-wrap tfoot th {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+
 
 table.table {
   width: 100%;
@@ -2564,6 +2602,16 @@ table.table {
 /* Print                                                               */
 /* ------------------------------------------------------------------ */
 @media print {
+  .table-wrap {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .table-wrap thead th,
+  .table-wrap tfoot th {
+    position: static;
+  }
+
   @page barcode-labels {
     size: A4;
     margin: 8mm;

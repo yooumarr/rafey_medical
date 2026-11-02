@@ -266,7 +266,8 @@ def remove_purchase_bill_line(
 
 
 def detect_form_for(product_name: str, pieces_per_strip: int, pack_kind: str) -> str:
-    """Detect from the name; fall back to the pack letter (``10C`` → capsule)."""
+    """Detect from the name; fall back to the pack letter (``10C`` → capsule)
+    and, when nothing hints at a form, assume the common case: a tablet."""
     detected = Product.detect_form(product_name)
     if detected != Product.Form.OTHER:
         return detected
@@ -274,7 +275,7 @@ def detect_form_for(product_name: str, pieces_per_strip: int, pack_kind: str) ->
         return (
             Product.Form.CAPSULE if pack_kind == "C" else Product.Form.TABLET
         )
-    return Product.Form.OTHER
+    return Product.Form.TABLET
 
 
 def get_or_create_product_for_line(
@@ -314,13 +315,18 @@ def import_purchase_bill_lines(
     *, bill: PurchaseBill, uploaded_file
 ) -> SuggestionResult | None:
     """Seed draft lines from a structured bill file. None when not importable."""
-    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
-    if bill.status != PurchaseBill.Status.DRAFT:
-        raise PurchaseBillError("Only draft bills can import file lines.")
-
     result = suggest_lines(read_tabular_rows(uploaded_file))
     if result is None:
         return None
+
+    return create_lines_from_suggestions(bill=bill, result=result, user=None)
+
+
+@transaction.atomic
+def create_lines_from_suggestions(*, bill: PurchaseBill, result, user):
+    bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
+    if bill.status != PurchaseBill.Status.DRAFT:
+        raise PurchaseBillError("Only draft bills can take more lines.")
 
     for suggestion in result.lines:
         product, was_created = get_or_create_product_for_line(suggestion)
