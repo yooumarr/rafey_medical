@@ -17,9 +17,17 @@
           One medicine per line. Columns can be separated by tabs, commas or semicolons —
           whichever the file uses. After pasting, you get one screen to confirm what each
           column means.
+          {% if bill_file_is_pdf %}
+            Software-printed PDF bills can be read directly — use "Match rows from the
+            bill file". Photos of paper bills can't be machine-read yet: open the photo,
+            select the table text on your phone, copy, and paste it here.
+          {% endif %}
         </p>
         <div class="inline-actions">
           <button class="btn btn--primary" type="submit">Next: match the columns</button>
+          {% if bill_file_is_pdf %}
+            <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_detail' bill.pk %}?paste_file=1">Match rows from the bill file</a>
+          {% endif %}
         </div>
       </form>
     {% else %}
