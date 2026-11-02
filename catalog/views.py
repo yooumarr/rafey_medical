@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods
 
 from inventory.models import Batch
 
-from .forms import ProductForm
+from .forms import FormKeywordSettingsForm, ProductForm
 from .models import Product
 
 
@@ -63,6 +63,20 @@ def product_list(request):
     if request.GET.get("modal") == "add":
         context["active_modal"] = "add"
         context["add_form"] = ProductForm()
+    elif request.GET.get("modal") == "form_keywords":
+        keyword_form = FormKeywordSettingsForm()
+        context["active_modal"] = "form_keywords"
+        context["form_keyword_form"] = keyword_form
+        context["form_keyword_rows"] = _form_keyword_rows(keyword_form)
+    elif request.method == "POST" and request.POST.get("action") == "save_form_keywords":
+        keyword_form = FormKeywordSettingsForm(request.POST)
+        if keyword_form.is_valid():
+            keyword_form.save()
+            messages.success(request, "Form keywords saved. New bill imports will use them.")
+            return redirect("catalog:product_list")
+        context["active_modal"] = "form_keywords"
+        context["form_keyword_form"] = keyword_form
+        context["form_keyword_rows"] = _form_keyword_rows(keyword_form)
     elif request.method == "POST" and request.POST.get("action") == "add_item":
         add_form = ProductForm(request.POST)
         if add_form.is_valid():
@@ -79,6 +93,13 @@ def product_list(request):
         "catalog/product_list.html",
         context,
     )
+
+
+def _form_keyword_rows(form):
+    return [
+        (form.fields[field_name].label, form[field_name])
+        for field_name in form.fields
+    ]
 
 
 @login_required

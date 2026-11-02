@@ -7,7 +7,8 @@ from django.test import TestCase
 from inventory.models import StockMovement
 from inventory.services import add_stock, adjust_stock
 
-from .models import Manufacturer, Product
+from .forms import FormKeywordSettingsForm
+from .models import FormKeywordRule, Manufacturer, Product
 
 
 class ProductModalTests(TestCase):
@@ -50,6 +51,57 @@ class ProductModalTests(TestCase):
         self.assertContains(response, "<th>Size</th>")
         self.assertContains(response, '<div class="small muted">Cipla</div>')
         self.assertContains(response, "15 tablets")
+
+    def test_form_keyword_editor_opens_from_items_page(self):
+        response = self.client.get("/items/?modal=form_keywords")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["active_modal"], "form_keywords")
+        self.assertContains(response, "Edit form keywords")
+        self.assertContains(response, 'name="keywords_tablet"')
+        self.assertContains(response, 'name="keywords_syrup"')
+        self.assertContains(response, "tab")
+
+    def test_saving_form_keywords_changes_new_item_form_detection(self):
+        initial = FormKeywordSettingsForm()
+        data = {
+            field_name: field.initial or ""
+            for field_name, field in initial.fields.items()
+        }
+        data["action"] = "save_form_keywords"
+        data["keywords_tablet"] = "TBLT\nTablet\nTab"
+        data["keywords_syrup"] = "SYP\nSyrup\nSyr"
+
+        response = self.client.post("/items/", data, follow=True)
+
+        self.assertRedirects(response, "/items/")
+        self.assertEqual(Product.detect_form("TRAY TVR 10 MG TBLT"), Product.Form.TABLET)
+        self.assertEqual(Product.detect_form("NEW MED SYP 100ML"), Product.Form.SYRUP)
+        self.assertEqual(Product.detect_form("NEW MED CAPSULE"), Product.Form.CAPSULE)
+        self.assertEqual(
+            FormKeywordRule.objects.get(form=Product.Form.TABLET).keywords,
+            "TBLT\nTablet\nTab",
+        )
+
+    def test_form_keyword_editor_rejects_a_keyword_assigned_to_two_forms(self):
+        initial = FormKeywordSettingsForm()
+        data = {
+            field_name: field.initial or ""
+            for field_name, field in initial.fields.items()
+        }
+        data.update(
+            {
+                "action": "save_form_keywords",
+                "keywords_tablet": "TAB",
+                "keywords_capsule": "TAB",
+            }
+        )
+
+        response = self.client.post("/items/", data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["active_modal"], "form_keywords")
+        self.assertContains(response, "listed under both Tablet and Capsule")
 
     def test_clicking_item_shows_details_and_available_stock_batches(self):
         add_stock(

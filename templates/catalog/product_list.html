@@ -30,6 +30,9 @@
       Add item
     </a>
   </form>
+  <a class="btn btn--ghost btn--sm" href="{% url 'catalog:product_list' %}?modal=form_keywords">
+    Edit form keywords
+  </a>
 </div>
 <div class="card">
   <div class="table-wrap catalog-items-table-wrap">
@@ -200,6 +203,37 @@
         <div class="modal__actions">
           <button class="btn btn--ghost" type="button" @click="activeModal = ''">Cancel</button>
           <button class="btn btn--primary" type="submit">Add item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+{% if form_keyword_form %}
+  <div class="modal" x-show="activeModal === 'form_keywords'" x-cloak @keydown.escape.window="activeModal = ''">
+    <div class="modal__scrim" @click="activeModal = ''" aria-label="Close form keyword settings"></div>
+    <div class="modal__panel modal__panel--wide modal__panel--edit" role="dialog" aria-modal="true" aria-labelledby="form-keywords-title">
+      <div class="modal__head">
+        <div>
+          <h2 class="modal__title" id="form-keywords-title">Edit form keywords</h2>
+          <p class="small muted">When a new item arrives from a bill, its name is checked against these words. One word or phrase per line; matching ignores upper/lowercase. A keyword can belong to only one form.</p>
+        </div>
+        <button class="modal__close" type="button" @click="activeModal = ''" aria-label="Close">&times;</button>
+      </div>
+      <form method="post" action="{% url 'catalog:product_list' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_form_keywords">
+        {% if form_keyword_form.non_field_errors %}
+          <div class="alert alert--error">{{ form_keyword_form.non_field_errors }}</div>
+        {% endif %}
+        <div class="form-grid form-keyword-grid">
+          {% for label, field in form_keyword_rows %}
+            {% include "partials/field.html" with field=field %}
+          {% endfor %}
+        </div>
+        <div class="modal__actions">
+          <button class="btn btn--ghost" type="button" @click="activeModal = ''">Cancel</button>
+          <button class="btn btn--primary" type="submit">Save form keywords</button>
         </div>
       </form>
     </div>
