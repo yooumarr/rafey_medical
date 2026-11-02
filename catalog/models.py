@@ -18,21 +18,20 @@ from core.models import TimeStampedModel
 
 TWO_PLACES = Decimal("0.01")
 
-#: Keyword → form, checked in order. Distributor files have no form column,
-#: so the form is recognised from the product description (TAB, SYP, CREAM...).
-FORM_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("syrup", re.compile(r"\b(SYRUP|SYP)\b")),
-    ("drops", re.compile(r"\bDROPS?\b")),
-    ("cream", re.compile(r"\bCREAM\b")),
-    ("ointment", re.compile(r"\b(OINT|OINTMENT)\b")),
-    ("ointment", re.compile(r"\bGEL\b")),
-    ("inhaler", re.compile(r"\b(TRANSHALER|INHALER|HFA)\b")),
-    ("injection", re.compile(r"\b(INJECTION|INJ|VIAL|AMPOULE)\b")),
-    ("powder", re.compile(r"\bPOWDER\b")),
-    ("suspension", re.compile(r"\b(SUSP|SUSPENSION)\b")),
-    ("capsule", re.compile(r"\b(CAP|CAPS|CAPSULE|CAPSULES)\b")),
-    ("tablet", re.compile(r"\b(TABLETS?|TABS?|TBT)\b")),
-]
+DEFAULT_FORM_KEYWORDS = {
+    "tablet": "tablet\ntablets\ntab\ntabs\ntbt",
+    "capsule": "capsule\ncapsules\ncap\ncaps",
+    "syrup": "syrup\nsyp\nsyr",
+    "suspension": "suspension\nsusp",
+    "injection": "injection\ninj\nvial\nampoule",
+    "ointment": "ointment\noint\ngel",
+    "cream": "cream",
+    "drops": "drops\ndrop",
+    "powder": "powder\npowd",
+    "inhaler": "inhaler\ntranshaler\ntranshaler120\nhfa",
+    "other": "",
+}
+
 
 
 class Manufacturer(TimeStampedModel):
@@ -77,10 +76,10 @@ class Product(TimeStampedModel):
 
     @staticmethod
     def detect_form(text: str) -> str:
-        """Best-effort form from a product description (``TAB`` → tablet…)."""
-        upper = " ".join((text or "").split()).upper()
-        for value, pattern in FORM_PATTERNS:
-            if pattern.search(upper):
+        """Detect a form from configured keywords in the product description."""
+        normalized = " ".join((text or "").split())
+        for value, pattern in get_form_keyword_patterns():
+            if pattern.search(normalized):
                 return value
         return Product.Form.OTHER
 
@@ -253,3 +252,54 @@ class Product(TimeStampedModel):
         if not self.mrp:
             self.mrp = Decimal("0.00")
         super().save(*args, **kwargs)
+
+
+class FormKeywordRule(models.Model):
+    """Configurable product-name words that identify a dosage form."""
+
+    form = models.CharField(max_length=20, choices=Product.Form.choices, unique=True)
+    keywords = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["form"]
+
+    def __str__(self) -> str:
+        return self.get_form_display()
+
+    def save(self, *args, **kwargs):
+        self.keywords = normalize_form_keywords(self.keywords)
+        super().save(*args, **kwargs)
+
+
+def normalize_form_keywords(value: str) -> str:
+    """One keyword/phrase per line; commas and semicolons are also accepted."""
+    seen = set()
+    result = []
+    for raw in re.split(r"[\n,;]+", value or ""):
+        keyword = " ".join(raw.split()).strip()
+        key = keyword.casefold()
+        if keyword and key not in seen:
+            seen.add(key)
+            result.append(keyword)
+    return "\n".join(result)
+
+
+def get_form_keyword_patterns() -> list[tuple[str, re.Pattern[str]]]:
+    """Get configured patterns in form display order, with database defaults."""
+    configured = dict(FormKeywordRule.objects.values_list("form", "keywords"))
+    patterns = []
+    for form_value, _label in Product.Form.choices:
+        keywords = configured.get(form_value, DEFAULT_FORM_KEYWORDS.get(form_value, ""))
+        tokens = normalize_form_keywords(keywords).splitlines()
+        if not tokens:
+            continue
+        alternatives = "|".join(
+            sorted((re.escape(token) for token in tokens), key=len, reverse=True)
+        )
+        patterns.append(
+            (
+                form_value,
+                re.compile(rf"(?<!\w)(?:{alternatives})(?!\w)", re.IGNORECASE),
+            )
+        )
+    return patterns

@@ -7,7 +7,13 @@ from decimal import Decimal, InvalidOperation
 
 from django import forms
 
-from .models import Manufacturer, Product
+from .models import (
+    DEFAULT_FORM_KEYWORDS,
+    FormKeywordRule,
+    Manufacturer,
+    Product,
+    normalize_form_keywords,
+)
 
 STRIP_FORMS = {Product.Form.TABLET, Product.Form.CAPSULE}
 #: size input's unit of measure per form (bottle sizes, tube weights...).
@@ -89,6 +95,8 @@ class ProductForm(forms.ModelForm):
         if value and value < 1:
             raise forms.ValidationError("Must be at least 1.")
         return value or 1
+
+    def clean(self):
         data = super().clean()
         form = data.get("form") or Product.Form.TABLET
         data["size"] = ""
@@ -124,6 +132,58 @@ class ProductForm(forms.ModelForm):
             product.save()
             self.save_m2m()
         return product
+
+
+class FormKeywordSettingsForm(forms.Form):
+    """Edit the configurable product-description keywords for every form."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        saved = dict(FormKeywordRule.objects.values_list("form", "keywords"))
+        for form_value, form_label in Product.Form.choices:
+            self.fields[f"keywords_{form_value}"] = forms.CharField(
+                label=form_label,
+                required=False,
+                initial=saved.get(form_value, DEFAULT_FORM_KEYWORDS.get(form_value, "")),
+                widget=forms.Textarea(
+                    attrs={
+                        "class": "field-input form-keyword-textarea",
+                        "rows": 3,
+                        "placeholder": "One keyword or phrase per line",
+                        "spellcheck": "false",
+                    }
+                ),
+                help_text="Enter one word or phrase per line. Matching is case-insensitive.",
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        owners: dict[str, str] = {}
+        conflicts = []
+        for form_value, form_label in Product.Form.choices:
+            field_name = f"keywords_{form_value}"
+            normalized = normalize_form_keywords(cleaned.get(field_name, ""))
+            cleaned[field_name] = normalized
+            for keyword in normalized.splitlines():
+                key = keyword.casefold()
+                if key in owners:
+                    conflicts.append(
+                        f'“{keyword}” is listed under both {owners[key]} and {form_label}.'
+                    )
+                else:
+                    owners[key] = form_label
+        if conflicts:
+            raise forms.ValidationError(conflicts)
+        return cleaned
+
+    def save(self):
+        if not self.is_valid():
+            raise ValueError("Cannot save invalid form keyword settings.")
+        for form_value, _label in Product.Form.choices:
+            FormKeywordRule.objects.update_or_create(
+                form=form_value,
+                defaults={"keywords": self.cleaned_data[f"keywords_{form_value}"]},
+            )
 
 
 def _format_number(value: Decimal) -> str:
