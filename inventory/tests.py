@@ -197,6 +197,7 @@ class StockEntryModalTests(TestCase):
                 "phone": "555-0101",
                 "address": "12 Market Road",
             },
+            follow=True,
         )
 
         self.assertRedirects(response, "/stock/distributors/")
@@ -211,6 +212,7 @@ class StockEntryModalTests(TestCase):
                 "phone": "555-0102",
                 "address": "14 Market Road",
             },
+            follow=True,
         )
 
         self.assertRedirects(response, "/stock/distributors/")
@@ -219,10 +221,163 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(distributor.phone, "555-0102")
         self.assertEqual(distributor.address, "14 Market Road")
 
+    def test_distributor_list_page_without_batch_column(self):
+        Distributor.objects.create(name="Linked Supplier")
+
+        response = self.client.get("/stock/distributors/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Linked Supplier")
+        self.assertContains(response, "/stock/distributors/")
+        self.assertNotContains(response, "<th>Batches</th>")
+        self.assertNotContains(response, "batch_count")
+
+    def test_add_distributor_opens_modal_on_list_page(self):
+        response = self.client.get("/stock/distributors/", {"modal": "add"})
+
+        self.assertTemplateUsed(response, "inventory/distributors.html")
+        self.assertEqual(response.context["active_modal"], "add")
+        self.assertContains(response, 'id="distributor-add-title">Add distributor</h2>')
+        self.assertContains(response, 'name="name"')
+
+    def test_invalid_add_distributor_submission_keeps_modal_open(self):
+        response = self.client.post(
+            "/stock/distributors/new/",
+            {"modal": "add", "name": "", "phone": "", "address": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["active_modal"], "add")
+        self.assertIn("name", response.context["modal_form"].errors)
+
+    def test_edit_distributor_opens_modal_on_list_page(self):
+        distributor = Distributor.objects.create(name="Modal Supplier")
+
+        response = self.client.get(
+            f"/stock/distributors/{distributor.pk}/edit/", {"modal": "1"}
+        )
+
+        self.assertTemplateUsed(response, "inventory/distributors.html")
+        self.assertEqual(response.context["active_modal"], "edit")
+        self.assertEqual(response.context["modal_distributor"], distributor)
+        self.assertContains(
+            response, 'id="distributor-edit-title">Edit distributor</h2>'
+        )
+
+    def test_invalid_edit_distributor_submission_keeps_modal_open(self):
+        distributor = Distributor.objects.create(name="Modal Supplier")
+
+        response = self.client.post(
+            f"/stock/distributors/{distributor.pk}/edit/",
+            {"modal": "1", "name": "", "phone": "", "address": ""},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["active_modal"], "edit")
+        self.assertIn("name", response.context["modal_form"].errors)
+
     def test_stock_entry_names_the_bill_invoice_field(self):
         response = self.client.get("/stock/entry/")
         self.assertContains(response, 'name="bill_invoice"')
         self.assertContains(response, "Bill invoice")
+    def test_paste_import_matches_pasted_columns_to_human_fields(self):
+        distributor = Distributor.objects.create(name="Irregular Supplier")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor, invoice_number="IRREG-1"
+        )
+        pasted = (
+            "Company;Medicine name;Lot;Use before;Pcs;Rate;MRP;Size;Remark\n"
+            "Sun Pharma;Pantocid 40;PC4455;31/12/2028;5;88.40;142.00;;\n"
+            "Cipla;Cetzine Syrup;CS9921;30/06/2029;2;46.50;105.00;60 ml;1 free lot\n"
+            "Cipla;Cetzine Syrup;CS9921;30/06/2029;2;46.50;105.00;60 ml;repeat\n"
+        )
+        preview = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {"action": "paste_rows", "paste": pasted},
+        )
+        self.assertEqual(preview.status_code, 200)
+        self.assertContains(preview, "Tell the app what each column means")
+        state = preview.context["paste_state"]
+        self.assertTrue(state["has_header"])
+        self.assertEqual(state["data_rows"], 3)
+        self.assertEqual(state["mapping"]["product"], 1)
+        self.assertEqual(state["mapping"]["batch"], 2)
+        self.assertEqual(state["mapping"]["expiry"], 3)
+        self.assertEqual(state["mapping"]["qty"], 4)
+        self.assertEqual(state["mapping"]["rate"], 5)
+        self.assertEqual(state["mapping"]["mrp"], 6)
+        self.assertEqual(state["mapping"]["pack"], 7)
+
+        imported = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {
+                "action": "paste_import",
+                "paste": pasted,
+                "has_header": "on",
+                "col_product": "1",
+                "col_manufacturer": "0",
+                "col_batch": "2",
+                "col_expiry": "3",
+                "col_qty": "4",
+                "col_rate": "5",
+                "col_mrp": "6",
+                "col_pack": "7",
+                "col_notes": "8",
+            },
+            follow=True,
+        )
+
+        self.assertRedirects(imported, f"/stock/bills/{bill.pk}/")
+        self.assertContains(imported, "2 bill line(s) created from the pasted rows")
+        self.assertContains(imported, "1 duplicate row(s) skipped")
+        self.assertContains(imported, "2 new item(s) added to Items")
+
+        tablet = Product.objects.get(name="Pantocid 40")
+        self.assertEqual(tablet.form, Product.Form.TABLET)
+        tablet_line = tablet.purchase_bill_lines.get(bill=bill)
+        self.assertEqual(tablet_line.unit, "strip")
+        self.assertEqual(tablet_line.purchase_rate, Decimal("88.40"))
+        self.assertEqual(tablet_line.expiry_date, date(2028, 12, 1))
+
+        syrup = Product.objects.get(name="Cetzine Syrup")
+        syrup_line = syrup.purchase_bill_lines.get(bill=bill)
+        self.assertEqual(syrup_line.unit, "unit")
+        self.assertEqual(syrup_line.quantity, 2)
+        self.assertEqual(syrup.size, "60Ml")
+        self.assertIn("Pasted from the distributor bill", syrup_line.notes)
+
+    def test_paste_import_asks_for_the_missing_columns(self):
+        distributor = Distributor.objects.create(name="Sparse Supplier")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor, invoice_number="SPARSE-1"
+        )
+        pasted = "a\tb\tc\nd\te\tf\n"
+
+        response = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {
+                "action": "paste_import",
+                "paste": pasted,
+                "col_product": "0",
+            },
+        )
+        self.assertContains(
+            response,
+            "Tell the app which column holds: Batch no., Expiry, Quantity, "
+            "Purchase rate, MRP.",
+        )
+
+    def test_paste_card_is_hidden_for_posted_bills(self):
+        distributor = Distributor.objects.create(name="Posted Supplier")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor,
+            invoice_number="POSTED-X",
+            status=PurchaseBill.Status.POSTED,
+        )
+
+        response = self.client.get(f"/stock/bills/{bill.pk}/")
+        self.assertNotContains(response, "Paste rows from any distributor file")
+
     def test_stock_entry_attaches_the_line_to_the_bill_invoice(self):
         distributor = Distributor.objects.create(name="Central Supply")
         bill = PurchaseBill.objects.create(
@@ -338,7 +493,6 @@ class StockEntryModalTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Linked Supplier")
-        self.assertContains(response, ">1</td>")
         self.assertNotContains(response, ">Delete</")
 
     def test_stock_distributor_name_links_to_distributor_detail(self):
@@ -362,6 +516,32 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(detail_response.status_code, 200)
         self.assertContains(detail_response, "Linked Supplier")
         self.assertContains(detail_response, "LINKED-BATCH")
+
+    def test_distributor_detail_hides_batch_financial_columns_and_lists_invoices(self):
+        distributor = Distributor.objects.create(name="Invoice Supplier")
+        PurchaseBill.objects.create(
+            distributor=distributor,
+            invoice_number="INV-DIST-1",
+            status=PurchaseBill.Status.POSTED,
+        )
+        add_stock(
+            product=self.product,
+            batch_no="BATCH-DETAIL",
+            expiry_date=date(2027, 8, 1),
+            qty_pieces=10,
+            mrp=Decimal("25.00"),
+            distributor=distributor,
+        )
+
+        detail_response = self.client.get(f"/stock/distributors/{distributor.pk}/")
+
+        self.assertContains(detail_response, "BATCH-DETAIL")
+        self.assertNotContains(detail_response, "MRP / strip")
+        self.assertNotContains(detail_response, "Received</th>")
+        self.assertNotContains(detail_response, "Expiry</th>")
+        self.assertContains(detail_response, "Invoice</th>")
+        self.assertContains(detail_response, "INV-DIST-1")
+        self.assertContains(detail_response, "Added to stock")
 
     def test_purchase_order_lifecycle_records_receipts_without_changing_stock(self):
         distributor = Distributor.objects.create(name="Order Supplier")

@@ -18,6 +18,15 @@ from catalog.forms import ProductForm
 from catalog.models import Product
 from catalog.views import product_list_context
 
+from .bill_import import (
+    PASTE_FIELD_LABELS,
+    PASTE_FIELDS,
+    PASTE_REQUIRED,
+    PREVIEW_ROWS,
+    guess_paste_columns,
+    parse_pasted_rows,
+    suggest_lines_from_paste,
+)
 from .forms import (
     DistributorForm,
     PurchaseBillCreateForm,
@@ -44,6 +53,7 @@ from .services import (
     add_purchase_order_line,
     append_stock_entry_to_bill,
     cancel_purchase_order,
+    create_lines_from_suggestions,
     import_purchase_bill_lines,
     place_purchase_order,
     post_purchase_bill,
@@ -107,20 +117,47 @@ def stock_list_context(request):
 @login_required
 def distributor_list(request):
     query = request.GET.get("q", "").strip()
-    distributors = Distributor.objects.annotate(batch_count=Count("batches"))
+    distributors = Distributor.objects.all()
     if query:
         distributors = distributors.filter(
             Q(name__icontains=query)
             | Q(phone__icontains=query)
             | Q(address__icontains=query)
         )
+    context = {"distributors": distributors, "query": query}
+    if request.GET.get("modal") == "add":
+        context["active_modal"] = "add"
+        context["modal_form"] = DistributorForm()
     return render(
         request,
         "inventory/distributors.html",
-        {
-            "distributors": distributors,
-            "query": query,
-        },
+        context,
+    )
+
+
+def _is_modal_request(request) -> bool:
+    return request.GET.get("modal") in ("1", "add") or request.POST.get("modal") in (
+        "1",
+        "add",
+    )
+
+
+def _distributor_list_modal(request, form, mode, distributor=None, status_code=200):
+    """Render the distributors page with a modal, keeping any search query."""
+    query = request.POST.get("q", request.GET.get("q", "")).strip()
+    context = {
+        "active_modal": mode,
+        "modal_form": form,
+        "modal_distributor": distributor,
+    }
+    if mode == "edit":
+        context["distributors"] = Distributor.objects.all()
+    context["query"] = query
+    return render(
+        request,
+        "inventory/distributors.html",
+        context,
+        status=status_code,
     )
 
 
@@ -132,6 +169,8 @@ def distributor_create(request):
         distributor = form.save()
         messages.success(request, f"Distributor {distributor.name} added.")
         return redirect("inventory:distributor_list")
+    if _is_modal_request(request):
+        return _distributor_list_modal(request, form, "add")
     return render(
         request,
         "inventory/distributor_form.html",
@@ -153,6 +192,7 @@ def distributor_detail(request, pk: int):
         {
             "distributor": distributor,
             "batches": batches,
+            "invoices": distributor.purchase_bills.all(),
         },
     )
 
@@ -166,6 +206,8 @@ def distributor_edit(request, pk: int):
         distributor = form.save()
         messages.success(request, f"Distributor {distributor.name} updated.")
         return redirect("inventory:distributor_list")
+    if _is_modal_request(request):
+        return _distributor_list_modal(request, form, "edit", distributor)
     return render(
         request,
         "inventory/distributor_form.html",
@@ -401,6 +443,7 @@ def purchase_bill_detail(request, pk: int):
     editing_line_id = request.GET.get("edit_line")
     line_modal_open = False
     item_modal_open = False
+    paste_state = None
     if editing_line_id and bill.status == PurchaseBill.Status.DRAFT:
         line = get_object_or_404(PurchaseBillLine, pk=editing_line_id, bill=bill)
         line_form = PurchaseBillLineForm(instance=line)
@@ -475,6 +518,35 @@ def purchase_bill_detail(request, pk: int):
                         )
                 return redirect("inventory:purchase_bill_detail", pk=bill.pk)
             line_form = PurchaseBillLineForm()
+        elif action == "paste_rows":
+            paste_state = _build_paste_state(request.POST.get("paste", ""))
+            if paste_state["error"]:
+                messages.error(request, paste_state["error"])
+        elif action == "paste_import":
+            try:
+                result, skips_text = _import_pasted_rows(
+                    bill, request.POST, request.user
+                )
+            except PurchaseBillError as exc:
+                messages.error(request, str(exc))
+                result, skips_text = None, None
+            if result is None:
+                if skips_text:
+                    messages.error(request, skips_text)
+                paste_state = _build_paste_state(
+                    request.POST.get("paste", ""),
+                    mapping=_paste_mapping_from_post(request.POST),
+                    has_header=request.POST.get("has_header") == "on",
+                )
+            else:
+                skips = f" {skips_text} skipped." if skips_text else ""
+                messages.success(
+                    request,
+                    f"{result.total} bill line(s) created from the pasted rows "
+                    f"({result.items_created} new item(s) added to Items).{skips} "
+                    "Verify every line before confirming.",
+                )
+                return redirect("inventory:purchase_bill_detail", pk=bill.pk)
         elif action in {"add_line", "save_line"}:
             line_id = request.POST.get("line_id")
             line = (
@@ -550,8 +622,95 @@ def purchase_bill_detail(request, pk: int):
             "editing_line_id": int(editing_line_id) if editing_line_id and editing_line_id.isdigit() else None,
             "line_modal_open": line_modal_open,
             "item_modal_open": item_modal_open,
+            "paste_state": paste_state,
         },
     )
+
+
+PASTE_COLUMN_PREVIEW_WIDTH = 18
+
+
+def _shorten(text: str) -> str:
+    text = " ".join((text or "").split())
+    return (
+        text[:PASTE_COLUMN_PREVIEW_WIDTH] + "…"
+        if len(text) > PASTE_COLUMN_PREVIEW_WIDTH
+        else text
+    )
+
+
+def _build_paste_state(paste: str, mapping=None, has_header=None) -> dict:
+    """Parse pasted rows for the two-step paste import (preview + mapping)."""
+    rows, detected_header = parse_pasted_rows(paste)
+    if mapping is None:
+        mapping = guess_paste_columns(rows[0] if rows else [])
+    if has_header is None:
+        has_header = detected_header
+
+    error = ""
+    if not rows:
+        error = "Paste at least one row from the bill."
+    elif has_header and len(rows) < 2:
+        error = "Only the header row was pasted — include the item rows below it."
+
+    columns = max((len(row) for row in rows), default=0)
+    column_labels = []
+    for index in range(columns):
+        header_cell = rows[0][index] if rows and has_header and index < len(rows[0]) else ""
+        column_labels.append(
+            f"Column {index + 1}" + (f": {_shorten(header_cell)}" if header_cell else "")
+        )
+    return {
+        "paste": paste,
+        "rows": [[_shorten(cell) for cell in row] for row in rows[:PREVIEW_ROWS]],
+        "row_count": len(rows),
+        "data_rows": max(0, len(rows) - (1 if has_header else 0)),
+        "columns": columns,
+        "column_labels": column_labels,
+        "has_header": has_header,
+        "mapping": dict(mapping),
+        "error": error,
+    }
+
+
+def _paste_mapping_from_post(post) -> dict:
+    mapping = {}
+    for field_name in PASTE_FIELDS:
+        raw = post.get(f"col_{field_name}", "")
+        if raw.isdigit():
+            mapping[field_name] = int(raw)
+    return mapping
+
+
+def _import_pasted_rows(bill: PurchaseBill, post, user):
+    parse_error = "Paste the bill rows first."
+    paste = post.get("paste", "")
+    rows, _ = parse_pasted_rows(paste)
+    mapping = _paste_mapping_from_post(post)
+    has_header = post.get("has_header") == "on"
+    data_rows = max(0, len(rows) - (1 if has_header else 0))
+    if not rows or data_rows < 1:
+        return None, parse_error
+    missing = [
+        PASTE_FIELD_LABELS[field_name]
+        for field_name in PASTE_REQUIRED
+        if field_name not in mapping
+    ]
+    if missing:
+        return None, "Tell the app which column holds: " + ", ".join(missing) + "."
+    try:
+        default_pieces = max(1, int(post.get("default_pieces") or 10))
+    except (TypeError, ValueError):
+        default_pieces = 10
+    result = suggest_lines_from_paste(rows, mapping, has_header, default_pieces)
+    if not result.lines:
+        skips = f" ({result.skips_text()})" if result.skips_text() else ""
+        return None, (
+            "No complete rows were found — every row needs an item, batch, "
+            f"expiry, quantity, purchase rate and MRP.{skips}"
+        )
+    create_lines_from_suggestions(bill=bill, result=result, user=user)
+    return result, result.skips_text()
 
 
 @login_required

@@ -1,0 +1,169 @@
+{% load ui %}
+
+<details class="card purchase-bill-paste">
+  <summary class="card__head card__title">Paste rows from any distributor file</summary>
+  <div class="card__body">
+    {% if not paste_state %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="paste_rows">
+        <textarea
+          name="paste"
+          rows="8"
+          class="field-input purchase-bill-paste__area"
+          placeholder="Select the table rows in the distributor's Excel / PDF and copy, then paste here. Example:&#10;Product name | Batch | Expiry | Qty | Rate | MRP&#10;ONDEM 4 TAB | 26442904 | 30/06/2028 | 4 | 42.06 | 55.20"
+        ></textarea>
+        <p class="small muted">
+          One medicine per line. Columns can be separated by tabs, commas or semicolons —
+          whichever the file uses. After pasting, you get one screen to confirm what each
+          column means.
+        </p>
+        <div class="inline-actions">
+          <button class="btn btn--primary" type="submit">Next: match the columns</button>
+        </div>
+      </form>
+    {% else %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="paste_import">
+        <textarea name="paste" hidden>{{ paste_state.paste }}</textarea>
+
+        <p class="small muted">
+          {{ paste_state.data_rows }} item row(s) were pasted
+          ({% if paste_state.has_header %}first row read as a header{% else %}no header row detected{% endif %}).
+          Tell the app what each column means and create the lines.
+        </p>
+        <label class="purchase-bill-paste__header-check">
+          <input type="checkbox" name="has_header" {% if paste_state.has_header %}checked{% endif %}>
+          The first row is a header
+        </label>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>{% for label in paste_state.column_labels %}<th>{{ label }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody>
+              {% for row in paste_state.rows %}
+                <tr{% if forloop.first and paste_state.has_header %} style="opacity:.65;font-style:italic;"{% endif %}>
+                  {% for cell in row %}<td>{{ cell }}</td>{% endfor %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="form-grid purchase-bill-paste-mapping">
+          <div class="field">
+            <label for="id_default_pieces">Pieces per strip default</label>
+            <input
+              type="number"
+              name="default_pieces"
+              id="id_default_pieces"
+              value="10"
+              min="1"
+              step="1"
+              class="field-input"
+            >
+            <span class="field__help">For rows whose name/size don't say — e.g. a plain "Pantocid 40" becomes a strip of 10.</span>
+          </div>
+          <div class="field">
+            <label for="id_col_product">Item name <span style="color:var(--danger);">*</span></label>
+            <select name="col_product" id="id_col_product" class="field-input">
+              <option value="" {% if not paste_state.mapping.product %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.product == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_batch">Batch no. <span style="color:var(--danger);">*</span></label>
+            <select name="col_batch" id="id_col_batch" class="field-input">
+              <option value="" {% if not paste_state.mapping.batch %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.batch == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_expiry">Expiry <span style="color:var(--danger);">*</span></label>
+            <select name="col_expiry" id="id_col_expiry" class="field-input">
+              <option value="" {% if not paste_state.mapping.expiry %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.expiry == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_qty">Quantity <span style="color:var(--danger);">*</span></label>
+            <select name="col_qty" id="id_col_qty" class="field-input">
+              <option value="" {% if not paste_state.mapping.qty %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.qty == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_rate">Purchase rate <span style="color:var(--danger);">*</span></label>
+            <select name="col_rate" id="id_col_rate" class="field-input">
+              <option value="" {% if not paste_state.mapping.rate %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.rate == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_mrp">MRP <span style="color:var(--danger);">*</span></label>
+            <select name="col_mrp" id="id_col_mrp" class="field-input">
+              <option value="" {% if not paste_state.mapping.mrp %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.mrp == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_pack">Pack / size</label>
+            <select name="col_pack" id="id_col_pack" class="field-input">
+              <option value="" {% if not paste_state.mapping.pack %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.pack == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_free">Free quantity</label>
+            <select name="col_free" id="id_col_free" class="field-input">
+              <option value="" {% if not paste_state.mapping.free %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.free == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_manufacturer">Company</label>
+            <select name="col_manufacturer" id="id_col_manufacturer" class="field-input">
+              <option value="" {% if not paste_state.mapping.manufacturer %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.manufacturer == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_col_notes">Remark</label>
+            <select name="col_notes" id="id_col_notes" class="field-input">
+              <option value="" {% if not paste_state.mapping.notes %}selected{% endif %}>(not in the paste)</option>
+              {% for label in paste_state.column_labels %}
+                <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.notes == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="inline-actions">
+          <a class="btn btn--ghost" href="{% url 'inventory:purchase_bill_detail' bill.pk %}">Cancel</a>
+          <button class="btn btn--primary" type="submit">Create {{ paste_state.data_rows }} line(s)</button>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+</details>

@@ -189,6 +189,7 @@
 </div>
 
 {% if bill.status == "draft" %}
+  {% include "inventory/purchase_bill_paste.html" %}
 
 <div class="card purchase-bill-file">
   <div class="card__head"><span class="card__title">{% if bill.pdf %}Replace the bill file{% else %}Attach the bill file{% endif %}</span></div>
