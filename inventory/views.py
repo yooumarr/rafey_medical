@@ -27,6 +27,7 @@ from .bill_import import (
     parse_pasted_rows,
     suggest_lines_from_paste,
 )
+from .bill_scan import pdf_paste_text
 from .forms import (
     DistributorForm,
     PurchaseBillCreateForm,
@@ -422,6 +423,12 @@ def purchase_bill_create(request):
                     f"({result.items_created} new item(s) added to Items).{skips} "
                     "Verify every line against the delivered goods before confirming.",
                 )
+        uploaded = form.cleaned_data.get("pdf")
+        is_pdf = Path(uploaded.name).suffix.casefold() == ".pdf" if uploaded else False
+        if is_pdf:
+            return redirect(
+                f"{reverse('inventory:purchase_bill_detail', args=[bill.pk])}?paste_file=1"
+            )
         return redirect("inventory:purchase_bill_detail", pk=bill.pk)
     return render(
         request,
@@ -452,6 +459,29 @@ def purchase_bill_detail(request, pk: int):
         line_modal_open = True
     item_form = ProductForm(prefix="item")
     file_form = PurchaseBillFileForm(instance=bill)
+    if (
+        request.GET.get("paste_file") == "1"
+        and bill.status == PurchaseBill.Status.DRAFT
+        and bill.pdf
+        and Path(bill.pdf.name).suffix.casefold() == ".pdf"
+    ):
+        handle = bill.pdf.open("rb")
+        try:
+            extraction = pdf_paste_text(handle)
+        finally:
+            handle.close()
+        if extraction:
+
+            file_paste, header = extraction
+            paste_state = _build_paste_state(
+                file_paste, mapping=guess_paste_columns(header), has_header=False
+            )
+        else:
+            messages.info(
+                request,
+                "The bill file has no readable item table. Paste its rows or "
+                "add the lines manually below.",
+            )
     # A product just added from this page stays preselected for the next line.
     selected_product_id = request.GET.get("product") or ""
     if selected_product_id.isdigit() and bill.status == PurchaseBill.Status.DRAFT:
@@ -516,6 +546,10 @@ def purchase_bill_detail(request, pk: int):
                             f"({result.items_created} new item(s) added to "
                             f"Items).{skips} Verify every line before confirming.",
                         )
+                if Path(bill.pdf.name).suffix.casefold() == ".pdf":
+                    return redirect(
+                        f"{reverse('inventory:purchase_bill_detail', args=[bill.pk])}?paste_file=1"
+                    )
                 return redirect("inventory:purchase_bill_detail", pk=bill.pk)
             line_form = PurchaseBillLineForm()
         elif action == "paste_rows":
@@ -623,6 +657,10 @@ def purchase_bill_detail(request, pk: int):
             "line_modal_open": line_modal_open,
             "item_modal_open": item_modal_open,
             "paste_state": paste_state,
+            "bill_file_is_pdf": bool(
+                bill.pdf
+                and Path(bill.pdf.name).suffix.casefold() == ".pdf"
+            ),
         },
     )
 

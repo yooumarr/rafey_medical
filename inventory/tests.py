@@ -276,6 +276,101 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(response.context["active_modal"], "edit")
         self.assertIn("name", response.context["modal_form"].errors)
 
+    def test_bill_pdf_rows_are_extracted_and_mapped(self):
+        """A software-printed PDF bill is read into the column-match screen."""
+        import pymupdf
+
+        document = pymupdf.open()
+        page = document.new_page(width=842, height=400)
+        page.insert_text((13, 40), "HSN/SAC", fontsize=7)
+        page.insert_text((52, 40), "PRODUCT", fontsize=7)
+        page.insert_text((93, 40), "DESCRIPTION", fontsize=7)
+        page.insert_text((185, 40), "PACK", fontsize=7)
+        page.insert_text((217, 40), "MFG", fontsize=7)
+        page.insert_text((244, 40), "EXP", fontsize=7)
+        page.insert_text((272, 40), "BATCH NO.", fontsize=7)
+        page.insert_text((345, 40), "QTY", fontsize=7)
+        page.insert_text((375, 40), "DISC", fontsize=7)
+        page.insert_text((412, 40), "LOC", fontsize=7)
+        page.insert_text((458, 40), "MRP", fontsize=7)
+        page.insert_text((503, 40), "RATE", fontsize=7)
+        page.insert_text((545, 40), "AMOUNT", fontsize=7)
+        for offset, cells in (
+            (0.0, (["ONDEM 4 TABLET", 52], ["10S", 185], ["210", 217], ["06/28", 244], ["26442904", 272], ["4", 345], ["C505", 412], ["55.20", 458], ["42.06", 503], ["168.24", 545])),
+            (12.0, (["LIV 52 SYRUP", 52], ["100ML", 185], ["001", 217], ["07/29", 244], ["111261019", 272], ["3", 345], ["106.66", 503], ["140.00", 458], ["319.98", 545])),
+        ):
+            for text_, x in cells:
+                page.insert_text((x, 52 + offset), str(text_), fontsize=7)
+        file_name = "SI_DPL_test.pdf"
+
+        distributor = Distributor.objects.create(name="PDF Bill Supplier")
+        bill = PurchaseBill.objects.create(
+            distributor=distributor, invoice_number="PDFBILL-1"
+        )
+        bill.pdf.save(
+            file_name,
+            io.BytesIO(document.tobytes()),
+            save=False,
+        )
+        bill.extracted_text = "TAX INVOICE"
+        bill.save()
+
+        matched = self.client.get(f"/stock/bills/{bill.pk}/", {"paste_file": "1"})
+        self.assertEqual(matched.status_code, 200)
+        state = matched.context["paste_state"]
+        self.assertIsNotNone(state)
+        self.assertEqual(state["mapping"]["product"], 0)
+        self.assertEqual(state["mapping"]["pack"], 1)
+        self.assertEqual(state["mapping"]["batch"], 3)
+        self.assertEqual(state["mapping"]["expiry"], 4)
+        self.assertEqual(state["mapping"]["qty"], 5)
+        self.assertEqual(state["mapping"]["rate"], 6)
+        self.assertEqual(state["mapping"]["mrp"], 7)
+
+        created = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {
+                "action": "paste_import",
+                "paste": state["paste"],
+                "col_product": "0",
+                "col_pack": "1",
+                "col_batch": "3",
+                "col_expiry": "4",
+                "col_qty": "5",
+                "col_rate": "6",
+                "col_mrp": "7",
+            },
+            follow=True,
+        )
+        self.assertRedirects(created, f"/stock/bills/{bill.pk}/")
+        self.assertContains(created, "2 bill line(s) created from the pasted rows")
+
+        Tablet = Product.objects.get(name="ONDEM 4 TABLET")
+        self.assertEqual(Tablet.pieces_per_strip, 10)
+        ondem_line = Tablet.purchase_bill_lines.get(bill=bill)
+        self.assertEqual(ondem_line.unit, "strip")
+        self.assertEqual(ondem_line.quantity, 4)
+        self.assertEqual(ondem_line.expiry_date, date(2028, 6, 1))
+        syrup = Product.objects.get(name="LIV 52 SYRUP")
+        self.assertEqual(syrup.size, "100Ml")
+        self.assertIn(
+            "Pasted from the distributor bill",
+            syrup.purchase_bill_lines.get(bill=bill).notes,
+        )
+
+    def test_photo_bill_gets_the_manual_hint(self):
+        distributor = Distributor.objects.create(name="Photo Bill Supplier")
+        bill = PurchaseBill.objects.create(distributor=distributor, invoice_number="PHOTO-X")
+        bill.pdf.save(
+            "photo.jpg", io.BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 40), save=False
+        )
+        bill.extracted_text = ""
+        bill.save()
+
+        response = self.client.get(f"/stock/bills/{bill.pk}/", {"paste_file": "1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context["paste_state"])
+
     def test_stock_entry_names_the_bill_invoice_field(self):
         response = self.client.get("/stock/entry/")
         self.assertContains(response, 'name="bill_invoice"')
@@ -696,7 +791,11 @@ class StockEntryModalTests(TestCase):
         )
 
         bill = PurchaseBill.objects.get(distributor=distributor)
-        self.assertRedirects(response, f"/stock/bills/{bill.pk}/")
+        self.assertRedirects(
+            response,
+            f"/stock/bills/{bill.pk}/?paste_file=1",
+            fetch_redirect_response=False,
+        )
         self.assertEqual(bill.invoice_number, "INV-2026-01")
         self.assertEqual(bill.order, order)
         self.assertEqual(bill.status, PurchaseBill.Status.DRAFT)
