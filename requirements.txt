@@ -6,5 +6,9 @@ python-barcode>=0.15,<1
 openpyxl>=3.1,<4
 xlrd>=2.0,<3
 
+# OCR for photographed paper bills (also needs the Tesseract engine itself:
+# winget install tesseract-ocr.tesseract  —  see the README).
+pytesseract>=0.3.10
+
 # Production database driver — install on the shop server and set DATABASE_URL.
 # psycopg[binary]>=3.2

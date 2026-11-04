@@ -1,0 +1,194 @@
+"""OCR access for paper bills photographed with a phone or camera.
+
+Tesseract is a system install (``winget install tesseract-ocr.tesseract`` on
+this laptop). It is not on PATH in every session, so the known install
+locations are probed explicitly.
+
+A single OCR pass (``image_to_data``) yields both plain text and per-word
+boxes; the result is memoised on the uploaded file so the reference panel and
+the line extractor never run Tesseract twice for the same upload.
+"""
+
+from __future__ import annotations
+
+import io
+import shutil
+from pathlib import Path
+
+from PIL import Image
+
+TESSERACT_CANDIDATES = (
+    shutil.which("tesseract"),
+    str(Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")),
+    str(Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe")),
+)
+
+MAX_OCR_IMAGE_BYTES = 15 * 1024 * 1024
+
+_EDGE_JUNK = "|\u00a0()[]{}<>;:'\"`"
+
+
+class OcrNotAvailable(Exception):
+    """Raised when Tesseract is not installed on this computer."""
+
+
+def tesseract_available() -> bool:
+    try:
+        import pytesseract
+
+        _configure()
+        pytesseract.get_tesseract_version()
+        return True
+    except Exception:
+        return False
+
+
+def _configure() -> None:
+    import pytesseract
+
+    for candidate in TESSERACT_CANDIDATES:
+        if candidate and Path(candidate).is_file():
+            pytesseract.pytesseract.tesseract_cmd = candidate
+            return
+    raise OcrNotAvailable(
+        "OCR is not installed on this computer. Install Tesseract "
+        "(winget install tesseract-ocr.tesseract) to read photographed bills."
+    )
+
+
+def _scrub_word(text: str) -> str:
+    """Drop stray box characters OCR attaches to a word (``|R26046102`` → …)."""
+    return text.strip(_EDGE_JUNK).strip()
+
+
+def _load_image(uploaded_file) -> Image.Image:
+    uploaded_file.seek(0)
+    content = uploaded_file.read(MAX_OCR_IMAGE_BYTES + 1)
+    uploaded_file.seek(0)
+    if len(content) > MAX_OCR_IMAGE_BYTES:
+        raise OcrNotAvailable("The photo must be 15 MB or smaller.")
+    try:
+        image = Image.open(io.BytesIO(content))
+        image.load()
+    except Exception as exc:
+        raise OcrNotAvailable(
+            "This photo could not be opened. Check the file and try again."
+        ) from exc
+    return image
+
+
+def _run_ocr(uploaded_file) -> tuple[str, list[tuple[float, float, float, float, str]]]:
+    """One Tesseract pass → ``(text, word_boxes)``. Memoised on the file."""
+    cached = getattr(uploaded_file, "_ocr_cache", None)
+    if cached is not None:
+        return cached
+    import pytesseract
+    from pytesseract import Output
+
+    try:
+        _configure()
+        image = _load_image(uploaded_file)
+        if image.mode != "L":
+            image = image.convert("L")
+        data = pytesseract.image_to_data(image, output_type=Output.DICT)
+    except OcrNotAvailable:
+        raise
+    except Exception as exc:
+        raise OcrNotAvailable(
+            "The photo could not be read. Retake it flatter and sharper, "
+            "then upload again."
+        ) from exc
+
+    boxes: list[tuple[float, float, float, float, str]] = []
+    pieces: list[str] = []
+    for index in range(len(data["text"])):
+        text = _scrub_word(data["text"][index] or "")
+        if not text:
+            continue
+        conf = data["conf"][index]
+        try:
+            if int(conf) < 0:  # Tesseract marks rejected text with -1
+                continue
+        except (TypeError, ValueError):
+            pass
+        left = float(data["left"][index])
+        top = float(data["top"][index])
+        width = float(data["width"][index])
+        height = float(data["height"][index])
+        boxes.append((left, top, left + width, top + height, text))
+        pieces.append(text)
+    result = (" ".join(pieces), boxes)
+    try:
+        uploaded_file._ocr_cache = result  # noqa: SLF001 - memo on the upload
+    except AttributeError:
+        pass
+    return result
+
+
+def ocr_upload_image(uploaded_file) -> str:
+    """OCR a JPG/PNG bill photo upload → plain text for the reference panel."""
+    text, _boxes = _run_ocr(uploaded_file)
+    return text
+
+
+def ocr_upload_boxes(
+    uploaded_file,
+) -> list[tuple[float, float, float, float, str]]:
+    """OCR a JPG/PNG bill photo upload → word boxes for the row extractor."""
+    _text, boxes = _run_ocr(uploaded_file)
+    return boxes
+
+
+def ocr_pdf_pages(uploaded_file) -> str:
+    """OCR the pages of a PDF that carries no usable text layer."""
+    import pymupdf
+
+    uploaded_file.seek(0)
+    content = uploaded_file.read(MAX_OCR_IMAGE_BYTES + 1)
+    uploaded_file.seek(0)
+    if len(content) > MAX_OCR_IMAGE_BYTES:
+        raise OcrNotAvailable("The PDF must be 15 MB or smaller.")
+    try:
+        document = pymupdf.open(stream=content, filetype="pdf")
+    except (pymupdf.FileDataError, RuntimeError) as exc:
+        raise OcrNotAvailable(
+            "This PDF could not be opened. Check the file and try again."
+        ) from exc
+    try:
+        pages = [page.get_pixmap(dpi=200).tobytes("png") for page in document]
+    finally:
+        document.close()
+
+    import pytesseract
+    from pytesseract import Output
+
+    try:
+        _configure()
+    except OcrNotAvailable:
+        raise
+    texts = []
+    for png in pages:
+        try:
+            image = Image.open(io.BytesIO(png))
+            if image.mode != "L":
+                image = image.convert("L")
+            data = pytesseract.image_to_data(image, output_type=Output.DICT)
+        except Exception as exc:
+            raise OcrNotAvailable(
+                "The photo could not be read. Retake it flatter and sharper, "
+                "then upload again."
+            ) from exc
+        pieces = []
+        for index in range(len(data["text"])):
+            text = _scrub_word(data["text"][index] or "")
+            if not text:
+                continue
+            conf = data["conf"][index]
+            try:
+                if int(conf) < 0:
+                    continue
+            except (TypeError, ValueError):
+                pass
+            pieces.append(text)
+        texts.append(" ".join(pieces))
+    return "\n\n".join(texts)

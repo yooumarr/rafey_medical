@@ -1,8 +1,8 @@
 """Validate an uploaded distributor bill file and pull readable rows out of it.
 
-PDFs are read page by page, photographs return no text, and CSV / Excel bills
-(whole orders come in that way) are flattened to one ``A | B | C`` line per
-spreadsheet row for the review step.
+Printed PDFs keep their text layer. Photographs and scanned PDFs are read
+with OCR (Tesseract). CSV / Excel bills are flattened to one ``A | B | C``
+line per spreadsheet row for the review step.
 """
 
 import csv
@@ -17,12 +17,16 @@ MAX_PURCHASE_BILL_PDF_PAGES = 100
 MAX_EXTRACTED_ROWS = 10_000
 MAX_EXTRACTED_TEXT_LENGTH = 30_000
 
+#: Below this many real characters a PDF is treated as a scan, not text.
+MIN_TEXT_LAYER_CHARS = 40
+
 PDF_MAGIC = b"%PDF-"
 JPG_MAGIC = b"\xff\xd8\xff"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 XLSX_MAGIC = b"PK\x03\x04"
 XLS_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
+ACCEPTED_SUFFIXES = {".pdf", ".jpg", ".jpeg", ".png", ".csv", ".xls", ".xlsx"}
 ACCEPTED_LABEL = "PDF, photo (JPG/PNG), CSV or Excel file"
 
 
@@ -35,7 +39,7 @@ def extract_purchase_bill_text(uploaded_file) -> str:
         raise ValueError("The file must be 15 MB or smaller.")
 
     suffix = Path(uploaded_file.name or "").suffix.casefold()
-    if suffix not in {".pdf", ".jpg", ".jpeg", ".png", ".csv", ".xls", ".xlsx"}:
+    if suffix not in ACCEPTED_SUFFIXES:
         raise ValueError(f"Upload the bill as a {ACCEPTED_LABEL}.")
 
     magic_by_suffix = {".pdf": PDF_MAGIC, ".xls": XLS_MAGIC, ".xlsx": XLSX_MAGIC}
@@ -51,9 +55,9 @@ def extract_purchase_bill_text(uploaded_file) -> str:
         )
 
     if content.startswith(PDF_MAGIC):
-        return _extract_pdf(content)
+        return _extract_pdf(uploaded_file, content)
     if content.startswith(JPG_MAGIC) or content.startswith(PNG_MAGIC):
-        return ""
+        return _extract_photo(uploaded_file)
     if content.startswith(XLSX_MAGIC):
         return _extract_xlsx(content)
     if content.startswith(XLS_MAGIC):
@@ -61,21 +65,39 @@ def extract_purchase_bill_text(uploaded_file) -> str:
     return _extract_csv(content)
 
 
-def _extract_pdf(content: bytes) -> str:
+def _extract_pdf(uploaded_file, content: bytes) -> str:
+    from .ocr import OcrNotAvailable, ocr_pdf_pages
+
     try:
         document = pymupdf.open(stream=content, filetype="pdf")
     except (pymupdf.FileDataError, RuntimeError) as exc:
         raise ValueError(
             "This PDF could not be opened. Check the file and try again."
         ) from exc
-
     with document:
         if document.needs_pass:
             raise ValueError("Password-protected PDFs are not supported.")
         if document.page_count > MAX_PURCHASE_BILL_PDF_PAGES:
             raise ValueError("The PDF must have 100 pages or fewer.")
-        text = "\n\n".join(page.get_text() for page in document)
-    return text[:MAX_EXTRACTED_TEXT_LENGTH]
+        text = " ".join(page.get_text() for page in document)
+
+    if len("".join(text.split())) >= MIN_TEXT_LAYER_CHARS:
+        return text[:MAX_EXTRACTED_TEXT_LENGTH]
+
+    # A scanned bill: read it with OCR instead.
+    try:
+        return ocr_pdf_pages(uploaded_file)[:MAX_EXTRACTED_TEXT_LENGTH]
+    except OcrNotAvailable as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _extract_photo(uploaded_file) -> str:
+    from .ocr import OcrNotAvailable, ocr_upload_image
+
+    try:
+        return ocr_upload_image(uploaded_file)[:MAX_EXTRACTED_TEXT_LENGTH]
+    except OcrNotAvailable as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def _rows_to_text(rows) -> str:

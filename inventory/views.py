@@ -27,7 +27,7 @@ from .bill_import import (
     parse_pasted_rows,
     suggest_lines_from_paste,
 )
-from .bill_scan import pdf_paste_text
+from .bill_scan import ocr_paste_text, pdf_paste_text
 from .forms import (
     DistributorForm,
     PurchaseBillCreateForm,
@@ -47,6 +47,7 @@ from .models import (
     PurchaseOrderLine,
     month_start,
 )
+from .ocr import OcrNotAvailable
 from .services import (
     PurchaseBillError,
     PurchaseOrderError,
@@ -409,12 +410,17 @@ def purchase_bill_create(request):
             f"Bill {bill.invoice_number} saved for review. Check every line before adding stock.",
         )
         uploaded_file = form.cleaned_data.get("pdf")
+        suffix = Path(uploaded_file.name).suffix.casefold() if uploaded_file else ""
         if uploaded_file is not None:
             try:
-                if Path(uploaded_file.name).suffix.casefold() == ".pdf":
+                if suffix == ".pdf":
                     result = import_purchase_bill_pdf_lines(
                         bill=bill, uploaded_file=uploaded_file
                     )
+                elif suffix in {".jpg", ".jpeg", ".png"}:
+                    # OCR noise on photos is common: review the read rows on
+                    # the match-columns screen instead of creating them blind.
+                    result = None
                 else:
                     result = import_purchase_bill_lines(
                         bill=bill, uploaded_file=uploaded_file
@@ -430,8 +436,12 @@ def purchase_bill_create(request):
                     "Verify every line against the delivered goods before confirming.",
                 )
         uploaded = form.cleaned_data.get("pdf")
-        is_pdf = Path(uploaded.name).suffix.casefold() == ".pdf" if uploaded else False
-        if is_pdf and not bill.lines.exists():
+        suffix = Path(uploaded.name).suffix.casefold() if uploaded else ""
+        if (
+            uploaded is not None
+            and suffix in {".pdf", ".jpg", ".jpeg", ".png"}
+            and not bill.lines.exists()
+        ):
             return redirect(
                 f"{reverse('inventory:purchase_bill_detail', args=[bill.pk])}?paste_file=1"
             )
@@ -469,11 +479,18 @@ def purchase_bill_detail(request, pk: int):
         request.GET.get("paste_file") == "1"
         and bill.status == PurchaseBill.Status.DRAFT
         and bill.pdf
-        and Path(bill.pdf.name).suffix.casefold() == ".pdf"
+        and Path(bill.pdf.name).suffix.casefold() in {".pdf", ".jpg", ".jpeg", ".png"}
     ):
         handle = bill.pdf.open("rb")
         try:
-            extraction = pdf_paste_text(handle)
+            if Path(bill.pdf.name).suffix.casefold() == ".pdf":
+                extraction = pdf_paste_text(handle)
+            else:
+                try:
+                    extraction = ocr_paste_text(handle)
+                except OcrNotAvailable as exc:
+                    extraction = None
+                    messages.info(request, str(exc))
         finally:
             handle.close()
         if extraction:
@@ -557,7 +574,8 @@ def purchase_bill_detail(request, pk: int):
                             f"Items).{skips} Verify every line before confirming.",
                         )
                 if (
-                    Path(bill.pdf.name).suffix.casefold() == ".pdf"
+                    Path(bill.pdf.name).suffix.casefold()
+                    in {".pdf", ".jpg", ".jpeg", ".png"}
                     and not bill.lines.exists()
                 ):
                     return redirect(
@@ -670,9 +688,10 @@ def purchase_bill_detail(request, pk: int):
             "line_modal_open": line_modal_open,
             "item_modal_open": item_modal_open,
             "paste_state": paste_state,
-            "bill_file_is_pdf": bool(
+            "bill_file_is_scannable": bool(
                 bill.pdf
-                and Path(bill.pdf.name).suffix.casefold() == ".pdf"
+                and Path(bill.pdf.name).suffix.casefold()
+                in {".pdf", ".jpg", ".jpeg", ".png"}
             ),
         },
     )
