@@ -365,7 +365,7 @@ def import_purchase_bill_photo_lines(*, bill: PurchaseBill, uploaded_file):
     pasted, header = extraction
     rows, has_header = parse_pasted_rows(pasted)
     mapping = guess_paste_columns(header)
-    result = suggest_lines_from_paste(rows, mapping, has_header)
+    result = suggest_lines_from_paste(rows, mapping, has_header, default_qty=1)
     if not result.lines:
         return None
     return create_lines_from_suggestions(bill=bill, result=result, user=None)

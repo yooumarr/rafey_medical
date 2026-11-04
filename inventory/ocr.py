@@ -12,10 +12,11 @@ the line extractor never run Tesseract twice for the same upload.
 from __future__ import annotations
 
 import io
+import re
 import shutil
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 TESSERACT_CANDIDATES = (
     shutil.which("tesseract"),
@@ -58,7 +59,11 @@ def _configure() -> None:
 
 def _scrub_word(text: str) -> str:
     """Drop stray box characters OCR attaches to a word (``|R26046102`` → …)."""
-    return text.strip(_EDGE_JUNK).strip()
+    text = text.strip(_EDGE_JUNK).strip()
+    # Dot-matrix prints turn decimal points into dashes ("165-00").
+    if re.fullmatch(r"\d+-\d{2}", text):
+        text = text.replace("-", ".", 1)
+    return text
 
 
 def _load_image(uploaded_file) -> Image.Image:
@@ -69,7 +74,7 @@ def _load_image(uploaded_file) -> Image.Image:
         raise OcrNotAvailable("The photo must be 15 MB or smaller.")
     try:
         image = Image.open(io.BytesIO(content))
-        image.load()
+        ImageOps.exif_transpose(image).load()
     except Exception as exc:
         raise OcrNotAvailable(
             "This photo could not be opened. Check the file and try again."
@@ -125,18 +130,72 @@ def _run_ocr(uploaded_file) -> tuple[str, list[tuple[float, float, float, float,
     return result
 
 
+def _variants(image: Image.Image) -> list[tuple[str, Image.Image]]:
+    """Preprocessing/orientation attempts for a photographed bill.
+
+    Phone photos are frequently rotated 90° (the paper is sideways in the
+    shot), so the ladder retries rotated orientations after the upright one.
+    """
+    base = ImageOps.exif_transpose(image).convert("L")
+    auto = ImageOps.autocontrast(base)
+    thresholded = auto.point(lambda p: 255 if p > 140 else 0)
+    return [
+        ("upright", base),
+        ("rotated-90", base.transpose(Image.ROTATE_90)),
+        ("rotated-270", base.transpose(Image.ROTATE_270)),
+        ("upright-contrast", auto),
+        ("upright-threshold", thresholded),
+    ]
+
+
 def ocr_upload_image(uploaded_file) -> str:
     """OCR a JPG/PNG bill photo upload → plain text for the reference panel."""
     text, _boxes = _run_ocr(uploaded_file)
     return text
 
 
-def ocr_upload_boxes(
+def ocr_bill_variants(
     uploaded_file,
-) -> list[tuple[float, float, float, float, str]]:
-    """OCR a JPG/PNG bill photo upload → word boxes for the row extractor."""
-    _text, boxes = _run_ocr(uploaded_file)
-    return boxes
+) -> list[tuple[str, str, list[tuple[float, float, float, float, str]]]]:
+    """OCR the bill photo once per preprocessing variant.
+
+    Returns ``(variant_name, text, boxes)`` per attempt. Photos of dot-matrix
+    bills respond differently to contrast/threshold preprocessing, so the
+    caller tries each word-box set against its row extractor.
+    """
+    image = _load_image(uploaded_file)
+    results: list[tuple[str, str, list[tuple[float, float, float, float, str]]]] = []
+    import pytesseract
+    from pytesseract import Output
+
+    try:
+        _configure()
+    except OcrNotAvailable:
+        raise
+    for name, variant in _variants(image):
+        if variant.mode != "L":
+            variant = variant.convert("L")
+        data = pytesseract.image_to_data(variant, output_type=Output.DICT)
+        boxes: list[tuple[float, float, float, float, str]] = []
+        pieces: list[str] = []
+        for index in range(len(data["text"])):
+            plain = _scrub_word(data["text"][index] or "")
+            if not plain:
+                continue
+            conf = data["conf"][index]
+            try:
+                if int(conf) < 0:  # Tesseract marks rejected text with -1
+                    continue
+            except (TypeError, ValueError):
+                pass
+            left = float(data["left"][index])
+            top = float(data["top"][index])
+            width = float(data["width"][index])
+            height = float(data["height"][index])
+            boxes.append((left, top, left + width, top + height, plain))
+            pieces.append(plain)
+        results.append((name, " ".join(pieces), boxes))
+    return results
 
 
 def ocr_pdf_pages(uploaded_file) -> str:

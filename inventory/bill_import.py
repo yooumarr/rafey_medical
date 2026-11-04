@@ -333,12 +333,18 @@ def guess_paste_columns(header: list[str]) -> dict[str, int]:
 
 
 def suggest_lines_from_paste(
-    rows: list[list[str]], mapping: dict, has_header: bool, default_pieces: int = 10
+    rows: list[list[str]],
+    mapping: dict,
+    has_header: bool,
+    default_pieces: int = 10,
+    default_qty: int | None = None,
 ):
     """Build bill-line suggestions from mapped pasted columns.
 
     Rows without a pack/size value are assumed to be the shop's usual strip
     (``default_pieces`` pieces per strip) so a tablet still sells per strip.
+    ``default_qty`` (used by photographed-bill OCR) substitutes quantity 1
+    with a visible warning when OCR missed the Quantity column entirely.
     """
     result = SuggestionResult()
     data_rows = rows[1:] if has_header else rows
@@ -353,11 +359,18 @@ def suggest_lines_from_paste(
     for row in data_rows:
         name = clean_product_name(cell(row, "product"))
         batch_no = " ".join(cell(row, "batch").split())[:60]
-        expiry_date = parse_expiry_day(cell(row, "expiry"))
+        expiry_text = cell(row, "expiry")
+        expiry_date = parse_expiry_day(expiry_text)
+        if expiry_date is None:
+            expiry_date = parse_recovery_expiry(expiry_text)
         rate = _decimal(_leading_token(cell(row, "rate")))
         mrp = _decimal(_leading_token(cell(row, "mrp"))) or rate
         quantity = _int(_leading_token(cell(row, "qty")))
         free_quantity = _int(_leading_token(cell(row, "free"))) or 0
+        qty_assumed = False
+        if quantity is None and default_qty is not None:
+            quantity = default_qty
+            qty_assumed = True
         pack_cell = " ".join(cell(row, "pack").split())
         pieces_per_strip, pack_kind, size = parse_pack_or_size(pack_cell)
         if not pack_cell:
@@ -385,6 +398,11 @@ def suggest_lines_from_paste(
         notes = ["Pasted from the distributor bill"]
         if free_quantity:
             notes.append(f"Includes {free_quantity} free")
+        if qty_assumed:
+            notes.append(
+                "Quantity was not readable on the bill — assumed 1, please "
+                "check and correct"
+            )
         remark = cell(row, "notes")
         if remark:
             notes.append(remark[:120])
@@ -529,6 +547,23 @@ def parse_expiry_day(text: str) -> date | None:
         return parse_expiry(text)
     except ValueError:
         return None
+
+
+def parse_recovery_expiry(text):
+    """``12727`` → 2027-12-01: a mis-OCR'd ``12/27`` missing its slash.
+
+    Only fires on exactly five digits whose first two read as a month and
+    whose last two as a plausible year.
+    """
+    import re
+
+    if not re.fullmatch(r"\d{5}", text or ""):
+        return None
+    month = int(text[:2])
+    year = int(text[-2:])
+    if 1 <= month <= 12 and year <= 38:
+        return date(2000 + year, month, 1)
+    return None
 
 
 def _decimal(text: str) -> Decimal | None:
