@@ -4,6 +4,7 @@ import io
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 import openpyxl
 import pymupdf
@@ -21,6 +22,7 @@ from inventory.models import (
     PurchaseOrderLine,
     StockMovement,
 )
+from inventory.ocr import OcrNotAvailable, tesseract_available
 from inventory.services import add_stock
 
 
@@ -429,6 +431,82 @@ class StockEntryModalTests(TestCase):
         response = self.client.get(f"/stock/bills/{bill.pk}/", {"paste_file": "1"})
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.context["paste_state"])
+
+    def test_photo_bill_ocr_finds_the_item_table(self):
+        """Real OCR: a photographed bill's rows land on the match-columns screen."""
+        if not tesseract_available():
+            self.skipTest("Tesseract OCR is not installed on this computer.")
+
+        document = pymupdf.open()
+        page = document.new_page(width=842, height=300)
+        page.insert_text((13, 40), "HSN/SAC", fontsize=7)
+        page.insert_text((52, 40), "PRODUCT", fontsize=7)
+        page.insert_text((185, 40), "PACK", fontsize=7)
+        page.insert_text((217, 40), "MFG", fontsize=7)
+        page.insert_text((244, 40), "EXP", fontsize=7)
+        page.insert_text((272, 40), "BATCH NO.", fontsize=7)
+        page.insert_text((345, 40), "QTY", fontsize=7)
+        page.insert_text((458, 40), "MRP", fontsize=7)
+        page.insert_text((503, 40), "RATE", fontsize=7)
+        for offset, y_cells in (
+            (0.0, (["ONDEM 4 TABLET", 52], ["10S", 185], ["210", 217], ["06/28", 244], ["26442904", 272], ["4", 345], ["55.20", 458], ["42.06", 503], ["168.24", 545])),
+            (12.0, (["CETZINE SYRUP", 52], ["100ML", 185], ["HW", 217], ["07/29", 244], ["111261019", 272], ["3", 345], ["140.00", 458], ["106.66", 503], ["319.98", 545])),
+        ):
+            for text_, x in y_cells:
+                page.insert_text((x, 52 + offset), str(text_), fontsize=7)
+        photo_bytes = pymupdf.open(stream=document.tobytes(), filetype="pdf")[0]
+        pixmap = photo_bytes.get_pixmap(dpi=200)
+        photo_png = pixmap.tobytes("png")
+        uploaded = SimpleUploadedFile(
+            "bill-photo.png", photo_png, content_type="image/png"
+        )
+        distributor = Distributor.objects.create(name="OCR Photo Supplier")
+
+        created = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": distributor.pk,
+                "invoice_number": "OCRPIC-1",
+                "pdf": uploaded,
+            },
+            follow=True,
+        )
+
+        bill = PurchaseBill.objects.get(invoice_number="OCRPIC-1")
+        # Photos do not auto-create blind; the OCR columns await confirmation.
+        self.assertRedirects(
+            created, f"/stock/bills/{bill.pk}/?paste_file=1",
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(bill.lines.count(), 0)
+        self.assertGreater(len(bill.extracted_text), 40)
+
+        mapped = self.client.get(f"/stock/bills/{bill.pk}/", {"paste_file": "1"})
+        state = mapped.context["paste_state"]
+        self.assertIsNotNone(state)
+
+        imported = self.client.post(
+            f"/stock/bills/{bill.pk}/",
+            {
+                "action": "paste_import",
+                "paste": state["paste"],
+                "has_header": "on",
+                "col_product": "0",
+                "col_pack": "1",
+                "col_batch": "2",
+                "col_expiry": "3",
+                "col_qty": "4",
+                "col_rate": "5",
+                "col_mrp": "5",
+            },
+            follow=True,
+        )
+        self.assertContains(imported, "bill line(s) created from the pasted rows")
+        ondem = Product.objects.filter(name__startswith="ONDEM").first()
+        self.assertIsNotNone(ondem)
+        ondem_line = ondem.purchase_bill_lines.get(bill=bill)
+        self.assertEqual(ondem_line.unit, "strip")
+        self.assertEqual(ondem_line.batch_no, "26442904")
 
     def test_stock_entry_names_the_bill_invoice_field(self):
         response = self.client.get("/stock/entry/")
@@ -985,30 +1063,65 @@ class StockEntryModalTests(TestCase):
         )
         self.assertEqual(PurchaseBill.objects.count(), 0)
 
-    def test_purchase_bill_photo_is_accepted_without_extracted_text(self):
-        response = self.client.post(
-            "/stock/bills/new/",
-            {
-                "distributor": Distributor.objects.create(
-                    name="Photo Bill Supplier"
-                ).pk,
-                "invoice_number": "PHOTO-1",
-                "pdf": SimpleUploadedFile(
-                    "bill-photo.jpg",
-                    b"\xff\xd8\xff\xe0" + b"\x00" * 40,
-                    content_type="image/jpeg",
-                ),
-            },
-        )
+    def test_purchase_bill_photo_is_ocr_read_for_reference(self):
+        with patch(
+            "inventory.ocr.ocr_upload_image",
+            return_value="OCR READ: DAPANOVA 15S",
+        ):
+            response = self.client.post(
+                "/stock/bills/new/",
+                {
+                    "distributor": Distributor.objects.create(
+                        name="Photo Bill Supplier"
+                    ).pk,
+                    "invoice_number": "PHOTO-1",
+                    "pdf": SimpleUploadedFile(
+                        "bill-photo.jpg",
+                        b"\xff\xd8\xff\xe0" + b"\x00" * 40,
+                        content_type="image/jpeg",
+                    ),
+                },
+            )
 
         bill = PurchaseBill.objects.get(invoice_number="PHOTO-1")
-        self.assertRedirects(response, f"/stock/bills/{bill.pk}/")
-        self.assertEqual(bill.extracted_text, "")
+        # Photos land on the review screen; their OCR text is the reference.
+        self.assertRedirects(
+            response, f"/stock/bills/{bill.pk}/?paste_file=1",
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(bill.extracted_text, "OCR READ: DAPANOVA 15S")
         self.assertTrue(bill.pdf.storage.exists(bill.pdf.name))
         self.assertEqual(Path(bill.pdf.name).suffix, ".jpg")
         file_response = self.client.get(f"/stock/bills/{bill.pk}/pdf/")
         self.assertEqual(file_response["Content-Type"], "image/jpeg")
         file_response.close()
+
+    def test_purchase_bill_photo_without_ocr_installed_is_rejected(self):
+        with patch(
+            "inventory.ocr.ocr_upload_image",
+            side_effect=OcrNotAvailable(
+                "OCR is not installed on this computer. Install Tesseract "
+                "(winget install tesseract-ocr.tesseract) to read photographed bills."
+            ),
+        ):
+            response = self.client.post(
+                "/stock/bills/new/",
+                {
+                    "distributor": Distributor.objects.create(
+                        name="No OCR Supplier"
+                    ).pk,
+                    "invoice_number": "PHOTO-2",
+                    "pdf": SimpleUploadedFile(
+                        "bill-photo.jpg",
+                        b"\xff\xd8\xff\xe0" + b"\x00" * 40,
+                        content_type="image/jpeg",
+                    ),
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "OCR is not installed on this computer")
+        self.assertEqual(PurchaseBill.objects.count(), 0)
 
     def test_purchase_bill_csv_rows_are_extracted_for_review(self):
         csv_bytes = (
@@ -1380,14 +1493,20 @@ class StockEntryModalTests(TestCase):
             content_type="image/png",
         )
 
-        attached = self.client.post(
-            f"/stock/bills/{bill.pk}/",
-            {"action": "attach_file", "pdf": photo},
+        with patch(
+            "inventory.ocr.ocr_upload_image", return_value="OCR TEXT PNG"
+        ):
+            attached = self.client.post(
+                f"/stock/bills/{bill.pk}/",
+                {"action": "attach_file", "pdf": photo},
+            )
+        self.assertRedirects(
+            attached, f"/stock/bills/{bill.pk}/?paste_file=1",
+            fetch_redirect_response=False,
         )
-        self.assertRedirects(attached, f"/stock/bills/{bill.pk}/")
         bill.refresh_from_db()
         self.assertTrue(bill.pdf.storage.exists(bill.pdf.name))
-        self.assertEqual(bill.extracted_text, "")
+        self.assertEqual(bill.extracted_text, "OCR TEXT PNG")
         self.assertContains(self.client.get(f"/stock/bills/{bill.pk}/"), "View bill file")
 
         bill.status = PurchaseBill.Status.POSTED

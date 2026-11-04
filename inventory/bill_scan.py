@@ -145,13 +145,26 @@ def pdf_bill_meta(uploaded_file) -> dict[str, object]:
 
 
 def _rows_from_page(page) -> list[list[str]] | None:
-    words = page.get_text("words")
+    return _rows_from_words(page.get_text("words"), page.rect.width)
+
+
+def ocr_rows_from_boxes(
+    boxes: list[tuple[float, float, float, float, str]],
+) -> list[list[str]] | None:
+    """Item rows from Tesseract word boxes of a photographed bill."""
+    if len(boxes) < 20:
+        return None
+    page_width = max((box[2] for box in boxes), default=0)
+    return _rows_from_words(boxes, page_width)
+
+
+def _rows_from_words(words: list, page_width: float) -> list[list[str]] | None:
     if len(words) < 20:
         return None
 
     # Group words whose baselines sit within tolerance of each other: the
     # printed columns of one table row stay within ~1 vertical point.
-    words.sort(key=lambda w: w[1])
+    words = sorted(words, key=lambda w: w[1])
     clusters: list[list] = []
     for word in words:
         if clusters and word[1] - clusters[-1][-1][1] <= ROW_CLUSTER_TOLERANCE:
@@ -195,7 +208,7 @@ def _rows_from_page(page) -> list[list[str]] | None:
         right = (
             max(left + 1, anchors[index + 1][1] - 6)
             if index + 1 < len(anchors)
-            else page.rect.width
+            else page_width
         )
         column_of.append((kind, left, right))
     use = DATA_KINDS
@@ -225,8 +238,8 @@ def _rows_from_page(page) -> list[list[str]] | None:
             if hsn_range is None:
                 product_start -= 24
                 break
-
-    hsn_code_right = hsn_code_right if hsn_code_right is not None else hsn_range[2]
+    if hsn_code_right is None and hsn_range is not None:
+        hsn_code_right = hsn_range[2]
 
     rows: list[list[str]] = []
     for cluster in clusters[best_index + 1:]:
@@ -245,40 +258,6 @@ def _rows_from_page(page) -> list[list[str]] | None:
                         # HSN header; the item name continues past that column.
                         if not (word[4].isdigit() and centre <= hsn_code_right):
                             product_words.append(word[4])
-                    break
-            if placed:
-                continue
-
-        batch = " ".join(buckets.get("batch", []))
-        qty = " ".join(buckets.get("qty", []))
-        if not batch or not any(char.isdigit() for char in qty):
-            continue  # header repeats, totals rows, signatures, page numbers
-
-        rows.append([
-            " ".join(product_words),
-            " ".join(buckets.get("pack", [])),
-            " ".join(buckets.get("mfg", [])),
-            batch,
-            " ".join(buckets.get("expiry", [])),
-            qty,
-            " ".join(buckets.get("rate", [])),
-            " ".join(buckets.get("mrp", [])),
-            " ".join(buckets.get("loc", [])),
-        ])
-    return rows or None
-
-
-    rows: list[list[str]] = []
-    for cluster in clusters[best_index + 1:]:
-        buckets: dict[str, list[str]] = {kind: [] for kind, _l, _r in column_of}
-        product_words: list[str] = []
-        for word in cluster:
-            centre = (word[0] + word[2]) / 2
-            placed = False
-            for kind, left, right in column_of:
-                if left <= centre < right:
-                    buckets[kind].append(word[4])
-                    placed = True
                     break
             if placed:
                 continue
@@ -306,14 +285,13 @@ def _rows_from_page(page) -> list[list[str]] | None:
     return rows or None
 
 
-def pdf_paste_text(uploaded_file) -> tuple[str, list[str]] | None:
-    """Rows of the PDF as tab-joined text plus the synthetic header line.
+def rows_to_paste_text(rows: list[list[str]] | None) -> tuple[str, list[str]] | None:
+    """Rows as tab-joined text plus the synthetic header line.
 
     Only columns that carry data are included. The synthetic header names are
     alias-known, so ``guess_paste_columns`` can prefill the mapping without
     questions on known layouts.
     """
-    rows = extract_pdf_rows(uploaded_file)
     if not rows:
         return None
     used = [
@@ -328,3 +306,19 @@ def pdf_paste_text(uploaded_file) -> tuple[str, list[str]] | None:
     for row in rows:
         lines.append("\t".join(row[index] for index in used))
     return "\n".join(lines), header
+
+
+def pdf_paste_text(uploaded_file) -> tuple[str, list[str]] | None:
+    """Rows of a software-printed PDF, as tab-joined text plus header."""
+    return rows_to_paste_text(extract_pdf_rows(uploaded_file))
+
+
+def ocr_paste_text(uploaded_file) -> tuple[str, list[str]] | None:
+    """Rows of a photographed bill, read with OCR, as text plus header.
+
+    Raises ``OcrNotAvailable`` when Tesseract is not installed on this
+    computer.
+    """
+    from .ocr import ocr_upload_boxes
+
+    return rows_to_paste_text(ocr_rows_from_boxes(ocr_upload_boxes(uploaded_file)))

@@ -347,6 +347,31 @@ def import_purchase_bill_pdf_lines(*, bill: PurchaseBill, uploaded_file):
 
 
 @transaction.atomic
+def import_purchase_bill_photo_lines(*, bill: PurchaseBill, uploaded_file):
+    """OCR a photographed paper bill and create draft bill lines immediately.
+
+    Returns ``None`` when OCR is unavailable or no table is found, allowing
+    the UI to fall back to the reference text / paste flow.
+    """
+    from .bill_scan import ocr_paste_text
+    from .ocr import OcrNotAvailable
+
+    try:
+        extraction = ocr_paste_text(uploaded_file)
+    except OcrNotAvailable:
+        return None
+    if extraction is None:
+        return None
+    pasted, header = extraction
+    rows, has_header = parse_pasted_rows(pasted)
+    mapping = guess_paste_columns(header)
+    result = suggest_lines_from_paste(rows, mapping, has_header)
+    if not result.lines:
+        return None
+    return create_lines_from_suggestions(bill=bill, result=result, user=None)
+
+
+@transaction.atomic
 def create_lines_from_suggestions(*, bill: PurchaseBill, result, user):
     bill = PurchaseBill.objects.select_for_update().get(pk=bill.pk)
     if bill.status != PurchaseBill.Status.DRAFT:

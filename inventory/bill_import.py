@@ -354,10 +354,10 @@ def suggest_lines_from_paste(
         name = clean_product_name(cell(row, "product"))
         batch_no = " ".join(cell(row, "batch").split())[:60]
         expiry_date = parse_expiry_day(cell(row, "expiry"))
-        rate = _decimal(cell(row, "rate"))
-        mrp = _decimal(cell(row, "mrp"))
-        quantity = _int(cell(row, "qty"))
-        free_quantity = _int(cell(row, "free")) or 0
+        rate = _decimal(_leading_token(cell(row, "rate")))
+        mrp = _decimal(_leading_token(cell(row, "mrp"))) or rate
+        quantity = _int(_leading_token(cell(row, "qty")))
+        free_quantity = _int(_leading_token(cell(row, "free"))) or 0
         pack_cell = " ".join(cell(row, "pack").split())
         pieces_per_strip, pack_kind, size = parse_pack_or_size(pack_cell)
         if not pack_cell:
@@ -537,6 +537,11 @@ def _decimal(text: str) -> Decimal | None:
     except (InvalidOperation, ValueError):
         return None
     return amount if amount >= 0 else None
+
+
+def _leading_token(text: str) -> str:
+    """OCR often glues neighbouring cells ("``4 55.20``"); keep the first value."""
+    return text.strip().split(" ")[0]
 
 
 def _int(text: str) -> int | None:
