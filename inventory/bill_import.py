@@ -368,7 +368,9 @@ def suggest_lines_from_paste(
         quantity = _int(_leading_token(cell(row, "qty")))
         free_quantity = _int(_leading_token(cell(row, "free"))) or 0
         qty_assumed = False
-        if quantity is None and default_qty is not None:
+        # OCR sometimes shows an empty quantity cell (0 = unreadable); a
+        # photographed bill import then assumes quantity 1 with a warning.
+        if default_qty is not None and not quantity:
             quantity = default_qty
             qty_assumed = True
         pack_cell = " ".join(cell(row, "pack").split())

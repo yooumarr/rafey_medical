@@ -508,6 +508,72 @@ class StockEntryModalTests(TestCase):
         self.assertEqual(ondem_line.unit, "strip")
         self.assertEqual(ondem_line.batch_no, "26442904")
 
+    def test_photo_bill_without_typed_invoice_number_is_created(self):
+        """Real OCR: a photo's invoice number/date fill themselves on save.
+
+        Photographs carry no text layer, so the form falls back to reading
+        the bill header through OCR.
+        """
+        if not tesseract_available():
+            self.skipTest("Tesseract OCR is not installed on this computer.")
+
+        document = pymupdf.open()
+        page = document.new_page(width=842, height=260)
+        page.insert_text((13, 24), "Invoice No AQ/10897", fontsize=10)
+        page.insert_text((300, 24), "Inv Date 03/11/2026", fontsize=10)
+        page.insert_text((52, 60), "PRODUCT OUTPUTS ONLY AS HEADER NOISE", fontsize=7)
+        photo_bytes = pymupdf.open(stream=document.tobytes(), filetype="pdf")[0]
+        pixmap = photo_bytes.get_pixmap(dpi=200)
+        uploaded = SimpleUploadedFile(
+            "bill-photo.png", pixmap.tobytes("png"), content_type="image/png"
+        )
+        distributor = Distributor.objects.create(name="OCR Header Supplier")
+
+        created = self.client.post(
+            "/stock/bills/new/",
+            {
+                "distributor": distributor.pk,
+                "invoice_number": "",
+                "invoice_date": "",
+                "pdf": uploaded,
+            },
+            follow=True,
+        )
+
+        bill = PurchaseBill.objects.get(
+            distributor=distributor,
+            invoice_number__iexact="AQ/10897",
+        )
+        self.assertEqual(bill.invoice_date, date(2026, 11, 3))
+        self.assertRedirects(
+            created, f"/stock/bills/{bill.pk}/?paste_file=1",
+            fetch_redirect_response=False,
+        )
+
+    def test_ocr_bill_meta_reads_invoice_number_and_date(self):
+        """The OCR meta parser pulls "Invoice No X" / "Inv Date …" lines."""
+        from inventory import ocr
+        from inventory.ocr import ocr_bill_meta
+
+        class FakeUpload:
+            pass
+
+        with patch.object(
+            ocr,
+            "_run_ocr",
+            return_value=(
+                "TAX INVOICE 534 NAI ROAD Invoice No AQ/10897 "
+                "Inv Date 03/11/2026 Due Date 10/11/2026",
+                [],
+            ),
+        ):
+            meta = ocr_bill_meta(FakeUpload())
+        self.assertEqual(meta["invoice_number"], "AQ/10897")
+        self.assertEqual(meta["invoice_date"], date(2026, 11, 3))
+
+        with patch.object(ocr, "_run_ocr", return_value=("garbage page", [])):
+            self.assertEqual(ocr_bill_meta(FakeUpload()), {})
+
     def test_stock_entry_names_the_bill_invoice_field(self):
         response = self.client.get("/stock/entry/")
         self.assertContains(response, 'name="bill_invoice"')
