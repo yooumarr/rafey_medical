@@ -772,7 +772,13 @@ def _import_pasted_rows(bill: PurchaseBill, post, user):
         default_pieces = max(1, int(post.get("default_pieces") or 10))
     except (TypeError, ValueError):
         default_pieces = 10
-    result = suggest_lines_from_paste(rows, mapping, has_header, default_pieces)
+    # Photographed bills often lose the Quantity digits to OCR: an assumed
+    # quantity 1 lands on the line with a visible warning for confirmation.
+    file_suffix = Path(bill.pdf.name).suffix.casefold() if bill.pdf else ""
+    default_qty = 1 if file_suffix in {".jpg", ".jpeg", ".png"} else None
+    result = suggest_lines_from_paste(
+        rows, mapping, has_header, default_pieces, default_qty
+    )
     if not result.lines:
         skips = f" ({result.skips_text()})" if result.skips_text() else ""
         return None, (
