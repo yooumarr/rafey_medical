@@ -285,8 +285,17 @@ class PurchaseBillCreateForm(forms.ModelForm):
         uploaded_file = data.get("pdf")
         if (not invoice_number or not invoice_date) and uploaded_file:
             try:
-                if uploaded_file.name.lower().endswith(".pdf"):
+                name_lower = uploaded_file.name.lower()
+                if name_lower.endswith(".pdf"):
                     meta = pdf_bill_meta(uploaded_file)
+                elif name_lower.endswith((".jpg", ".jpeg", ".png")):
+                    # Photos carry no text layer: OCR reads the bill header.
+                    try:
+                        from .ocr import OcrNotAvailable, ocr_bill_meta
+
+                        meta = ocr_bill_meta(uploaded_file)
+                    except OcrNotAvailable:
+                        meta = {}
                 else:
                     meta = read_bill_meta(uploaded_file)
             except ValueError:

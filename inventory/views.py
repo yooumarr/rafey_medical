@@ -688,6 +688,10 @@ def purchase_bill_detail(request, pk: int):
             "line_modal_open": line_modal_open,
             "item_modal_open": item_modal_open,
             "paste_state": paste_state,
+            "bill_photo": bool(
+                bill.pdf
+                and Path(bill.pdf.name).suffix.casefold() in {".jpg", ".jpeg", ".png"}
+            ),
             "bill_file_is_scannable": bool(
                 bill.pdf
                 and Path(bill.pdf.name).suffix.casefold()
@@ -761,9 +765,17 @@ def _import_pasted_rows(bill: PurchaseBill, post, user):
     data_rows = max(0, len(rows) - (1 if has_header else 0))
     if not rows or data_rows < 1:
         return None, parse_error
+    file_suffix = Path(bill.pdf.name).suffix.casefold() if bill.pdf else ""
+    photo_bill = bool(bill.pdf) and file_suffix in {".jpg", ".jpeg", ".png"}
+    required = list(PASTE_REQUIRED)
+    if photo_bill:
+        # Photographed bills often lose the Quantity digits to OCR: an
+        # assumed quantity 1 lands on the line with a visible warning for
+        # confirmation, so a missing Quantity column is acceptable.
+        required = [f for f in required if f != "qty"]
     missing = [
         PASTE_FIELD_LABELS[field_name]
-        for field_name in PASTE_REQUIRED
+        for field_name in required
         if field_name not in mapping
     ]
     if missing:
@@ -772,10 +784,7 @@ def _import_pasted_rows(bill: PurchaseBill, post, user):
         default_pieces = max(1, int(post.get("default_pieces") or 10))
     except (TypeError, ValueError):
         default_pieces = 10
-    # Photographed bills often lose the Quantity digits to OCR: an assumed
-    # quantity 1 lands on the line with a visible warning for confirmation.
-    file_suffix = Path(bill.pdf.name).suffix.casefold() if bill.pdf else ""
-    default_qty = 1 if file_suffix in {".jpg", ".jpeg", ".png"} else None
+    default_qty = 1 if photo_bill else None
     result = suggest_lines_from_paste(
         rows, mapping, has_header, default_pieces, default_qty
     )

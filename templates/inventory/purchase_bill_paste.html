@@ -102,13 +102,14 @@
             </select>
           </div>
           <div class="field">
-            <label for="id_col_qty">Quantity <span style="color:var(--danger);">*</span></label>
+            <label for="id_col_qty">Quantity {% if not bill_photo %}<span style="color:var(--danger);">*</span>{% endif %}</label>
             <select name="col_qty" id="id_col_qty" class="field-input">
               <option value="" {% if not paste_state.mapping.qty %}selected{% endif %}>(not in the paste)</option>
               {% for label in paste_state.column_labels %}
                 <option value="{{ forloop.counter0 }}" {% if paste_state.mapping.qty == forloop.counter0 %}selected{% endif %}>{{ label }}</option>
               {% endfor %}
             </select>
+            {% if bill_photo %}<span class="field__help">If the photo hid the quantity, each line gets 1 — correct it on review.</span>{% endif %}
           </div>
           <div class="field">
             <label for="id_col_rate">Purchase rate <span style="color:var(--danger);">*</span></label>

@@ -198,6 +198,40 @@ def ocr_bill_variants(
     return results
 
 
+def ocr_bill_meta(uploaded_file) -> dict[str, object]:
+    """Invoice number/date read back from a photographed bill's OCR text.
+
+    Uses the memoised single-pass OCR result, so calling this plus the row
+    extractor never runs Tesseract twice.
+    """
+    import re
+    from datetime import datetime
+
+    text, _boxes = _run_ocr(uploaded_file)
+    meta: dict[str, object] = {}
+    number_match = re.search(
+        r"(?:invoice\s*(?:no|number)|inv\s*no)\s*[:#.-]?\s*([A-Z0-9][A-Z0-9/-]+)",
+        text,
+        re.IGNORECASE,
+    )
+    if number_match:
+        meta["invoice_number"] = number_match.group(1).strip().upper()[:80]
+    date_match = re.search(
+        r"(?:inv\s*date|invoice\s*date|date)\s*[:#.-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
+        text,
+        re.IGNORECASE,
+    )
+    if date_match:
+        raw = date_match.group(1)
+        for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y"):
+            try:
+                meta["invoice_date"] = datetime.strptime(raw, fmt).date()
+                break
+            except ValueError:
+                continue
+    return meta
+
+
 def ocr_pdf_pages(uploaded_file) -> str:
     """OCR the pages of a PDF that carries no usable text layer."""
     import pymupdf
