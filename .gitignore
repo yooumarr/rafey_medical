@@ -11,6 +11,8 @@ db.sqlite3-journal
 /media/
 /private_uploads/
 *.log
+*.csv
+*.pdf
 
 # Environment
 .env
@@ -25,3 +27,4 @@ Thumbs.db
 
 # Node (only used to vendor Alpine locally)
 node_modules/
+
