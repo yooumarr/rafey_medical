@@ -13,6 +13,9 @@ db.sqlite3-journal
 *.log
 *.csv
 *.pdf
+*.jpg
+*.jpeg
+*.png
 
 # Environment
 .env
